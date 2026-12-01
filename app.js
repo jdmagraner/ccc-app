@@ -189,6 +189,13 @@ function slotCard(s, clip) {
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
         </div>` : ""}
+      ${clip && clip.status === "ready" ? `
+        <div class="row" style="margin-top:10px">
+          <button class="primary" data-approve="${clip.id}">Approve</button>
+          <button class="ghost" data-deny="${clip.id}">Deny</button>
+          <button class="ghost" data-edit="${clip.id}">Edit</button>
+        </div>
+        <div id="edit-${clip.id}"></div>` : ""}
     </div>`;
 }
 
@@ -299,12 +306,12 @@ document.addEventListener("click", async (e) => {
   if (approve) {
     await supa.from("clips").update({ status: "approved" }).eq("id", approve.dataset.approve);
     await logAction("approve", "clip", approve.dataset.approve, null);
-    renderClips();
+    renderTab(currentTab);
   }
   if (deny) {
     await supa.from("clips").update({ status: "declined" }).eq("id", deny.dataset.deny);
     await logAction("note", "clip", deny.dataset.deny, "Declined from the Clips queue.");
-    renderClips();
+    renderTab(currentTab);
   }
   if (edit) {
     const slot = $(`#edit-${edit.dataset.edit}`);
@@ -321,7 +328,7 @@ document.addEventListener("click", async (e) => {
     if (!note) return;
     await supa.from("clips").update({ status: "building" }).eq("id", id);
     await logAction("edit", "clip", id, note);
-    renderClips();
+    renderTab(currentTab);
   }
 });
 
