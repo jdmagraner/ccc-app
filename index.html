@@ -18,15 +18,42 @@
   <section id="auth-screen" class="screen">
     <div class="auth-card">
       <h1>Cross Company Crew</h1>
-      <p class="muted">Private app for David and Matthew.<br>
-      Enter your email and we will send you a one-tap sign-in link. No password.</p>
-      <form id="signin-form">
+      <p class="muted">Private app for David and Matthew.</p>
+      <form id="password-form">
+        <label for="pw-email">Email</label>
+        <input id="pw-email" type="email" required autocomplete="email"
+               placeholder="you@example.com">
+        <label for="pw-password">Password</label>
+        <input id="pw-password" type="password" required autocomplete="current-password"
+               placeholder="Your password">
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+      <form id="signin-form" class="hidden">
         <label for="email">Email</label>
         <input id="email" type="email" required autocomplete="email"
                placeholder="you@example.com">
         <button type="submit" class="primary">Email me a sign-in link</button>
       </form>
       <p id="signin-status" class="muted" role="status"></p>
+      <div class="auth-alt">
+        <button id="toggle-magic" class="linklike" type="button">Use an email sign-in link instead</button>
+        <button id="forgot-pw" class="linklike" type="button">Forgot password</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Password recovery: shown when a reset link lands. -->
+  <section id="recovery-screen" class="screen hidden">
+    <div class="auth-card">
+      <h1>Set a new password</h1>
+      <p class="muted">Choose a new password for the app.</p>
+      <form id="recovery-form">
+        <label for="rec-password">New password</label>
+        <input id="rec-password" type="password" required autocomplete="new-password"
+               placeholder="New password">
+        <button type="submit" class="primary">Save password</button>
+      </form>
+      <p id="recovery-status" class="muted" role="status"></p>
     </div>
   </section>
 

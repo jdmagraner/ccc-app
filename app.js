@@ -76,14 +76,24 @@ async function init() {
   }
   const { data } = await supa.auth.getSession();
   session = data.session;
-  supa.auth.onAuthStateChange((_event, s) => {
+  supa.auth.onAuthStateChange((event, s) => {
     session = s;
+    if (event === "PASSWORD_RECOVERY") recoveryMode = true;
     renderShell();
   });
   renderShell();
 }
 
+let recoveryMode = false;
+
 async function renderShell() {
+  if (recoveryMode && session) {
+    $("#auth-screen").classList.add("hidden");
+    $("#app-shell").classList.add("hidden");
+    $("#recovery-screen").classList.remove("hidden");
+    return;
+  }
+  $("#recovery-screen").classList.add("hidden");
   if (!session) {
     $("#auth-screen").classList.remove("hidden");
     $("#app-shell").classList.add("hidden");
@@ -117,6 +127,66 @@ $("#signin-form").addEventListener("submit", async (e) => {
   $("#signin-status").textContent = error
     ? `Something went wrong: ${error.message}`
     : "Check your email and tap the link to sign in. You can close this tab.";
+});
+
+// Password sign-in (primary). Accounts already exist from magic-link use;
+// each person sets their password once in More, or via Forgot password.
+$("#password-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!configured) return;
+  const email = $("#pw-email").value.trim();
+  const password = $("#pw-password").value;
+  $("#signin-status").textContent = "Signing in…";
+  const { error } = await supa.auth.signInWithPassword({ email, password });
+  if (error) {
+    $("#signin-status").textContent =
+      "That email and password do not match. If you have not set a password yet, tap Forgot password below and we will email you a link to set one.";
+  }
+});
+
+$("#toggle-magic").addEventListener("click", () => {
+  const magic = $("#signin-form");
+  const pw = $("#password-form");
+  const showMagic = magic.classList.contains("hidden");
+  magic.classList.toggle("hidden", !showMagic);
+  pw.classList.toggle("hidden", showMagic);
+  $("#toggle-magic").textContent = showMagic
+    ? "Use email and password instead"
+    : "Use an email sign-in link instead";
+  $("#signin-status").textContent = "";
+});
+
+$("#forgot-pw").addEventListener("click", async () => {
+  if (!configured) return;
+  const email = ($("#pw-email").value || $("#email").value || "").trim();
+  if (!email) {
+    $("#signin-status").textContent = "Type your email above first, then tap Forgot password.";
+    return;
+  }
+  $("#signin-status").textContent = "Sending a password reset link…";
+  const { error } = await supa.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + window.location.pathname,
+  });
+  $("#signin-status").textContent = error
+    ? `Something went wrong: ${error.message}`
+    : "Check your email and tap the link to set your password.";
+});
+
+$("#recovery-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const password = $("#rec-password").value;
+  if (password.length < 6) {
+    $("#recovery-status").textContent = "Use at least 6 characters.";
+    return;
+  }
+  $("#recovery-status").textContent = "Saving…";
+  const { error } = await supa.auth.updateUser({ password });
+  if (error) {
+    $("#recovery-status").textContent = `Something went wrong: ${error.message}`;
+    return;
+  }
+  recoveryMode = false;
+  renderShell();
 });
 
 async function signOut() {
@@ -604,6 +674,16 @@ async function renderMore() {
       </div>
     </div>
     <div class="card">
+      <h3>Your password</h3>
+      <div class="muted">Set a password so you can sign in without an email link. Use at least 6 characters.</div>
+      <form id="setpw-form" style="margin-top:10px">
+        <input id="setpw-1" type="password" autocomplete="new-password" placeholder="New password" required>
+        <input id="setpw-2" type="password" autocomplete="new-password" placeholder="Repeat it" required style="margin-top:8px">
+        <div style="margin-top:10px"><button type="submit" class="primary small">Save password</button></div>
+      </form>
+      <p id="setpw-status" class="muted" role="status"></p>
+    </div>
+    <div class="card">
       <h3>Catalog</h3>
       <div class="muted">${count ?? 0} songs. Full catalog browsing lands in a later phase.</div>
     </div>
@@ -616,6 +696,18 @@ async function renderMore() {
     html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
   });
   $("#signout-btn").addEventListener("click", signOut);
+  $("#setpw-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const p1 = $("#setpw-1").value, p2 = $("#setpw-2").value;
+    if (p1.length < 6) { $("#setpw-status").textContent = "Use at least 6 characters."; return; }
+    if (p1 !== p2) { $("#setpw-status").textContent = "The two passwords do not match."; return; }
+    $("#setpw-status").textContent = "Saving…";
+    const { error } = await supa.auth.updateUser({ password: p1 });
+    $("#setpw-status").textContent = error
+      ? `Something went wrong: ${error.message}`
+      : "Password saved. Next time, sign in with your email and this password.";
+    if (!error) e.target.reset();
+  });
 }
 
 init();

@@ -170,7 +170,7 @@ a.btn.ghost {
 }
 .metric-row .value { font-size: 1.3rem; font-weight: 700; }
 
-textarea, input[type="text"] {
+textarea, input[type="text"], input[type="password"] {
   width: 100%;
   padding: 10px;
   font-size: 1rem;
@@ -298,3 +298,17 @@ button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
   text-overflow: ellipsis;
 }
 img, video { max-width: 100%; }
+
+/* Sign-in screen alternates */
+.linklike {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.9rem;
+  padding: 6px 2px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.auth-alt { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+#setpw-form input { width: 100%; }
