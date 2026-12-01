@@ -356,10 +356,6 @@ async function renderHome() {
           <img class="tile-icon" src="${l.icon}" alt="" loading="lazy">
           <span class="tile-name">${esc(l.name)}</span>
         </a>`).join("")}
-    </div>
-    <div class="card tappable" data-goto="calendar" style="margin-top:12px">
-      <h3>Content calendar</h3>
-      <div class="muted">See the week ahead and the record of what posted. Tap to open.</div>
     </div>`;
 
   // Alerts: clips waiting on approval, open decisions, missed slots today.
