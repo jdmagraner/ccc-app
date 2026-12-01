@@ -257,14 +257,14 @@ document.addEventListener("click", async (e) => {
 // Notion, Drive, and the social channels. Clips live on the Clips tab.
 // ---------------------------------------------------------------------------
 const QUICK_LINKS = [
-  { name: "Notion", sub: "CCC OS", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d" },
-  { name: "Drive", sub: "CCC folder", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
-  { name: "Clips Inbox", sub: "Temp Clips", url: "https://drive.google.com/drive/folders/1ZqJPhck63BndvOZawGeVCqlzIzS4WTqj" },
-  { name: "TikTok", sub: "@cross.company.crew", url: "https://www.tiktok.com/@cross.company.crew" },
-  { name: "Instagram", sub: "@cross.company.crew", url: "https://www.instagram.com/cross.company.crew" },
-  { name: "Facebook", sub: "Cross Company Crew", url: "https://www.facebook.com/profile.php?id=61579420326626" },
-  { name: "YouTube", sub: "@CrossCompanyCrew", url: "https://www.youtube.com/@CrossCompanyCrew" },
-  { name: "Website", sub: "crosscompanycrew.com", url: "https://crosscompanycrew.com" },
+  { name: "Notion", icon: "https://cdn.simpleicons.org/notion", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d" },
+  { name: "Drive", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
+  { name: "TikTok", icon: "https://cdn.simpleicons.org/tiktok", url: "https://www.tiktok.com/@cross.company.crew" },
+  { name: "YouTube", icon: "https://cdn.simpleicons.org/youtube", url: "https://www.youtube.com/@CrossCompanyCrew" },
+  { name: "Instagram", icon: "https://cdn.simpleicons.org/instagram", url: "https://www.instagram.com/cross.company.crew" },
+  { name: "Facebook", icon: "https://cdn.simpleicons.org/facebook", url: "https://www.facebook.com/profile.php?id=61579420326626" },
+  { name: "Clips Inbox", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/1ZqJPhck63BndvOZawGeVCqlzIzS4WTqj" },
+  { name: "Website", icon: "https://cdn.simpleicons.org/googlechrome", url: "https://crosscompanycrew.com" },
 ];
 
 async function renderHome() {
@@ -277,8 +277,8 @@ async function renderHome() {
     <div class="tiles">
       ${QUICK_LINKS.map((l) => `
         <a class="tile" href="${l.url}" target="_blank" rel="noopener">
+          <img class="tile-icon" src="${l.icon}" alt="" loading="lazy">
           <span class="tile-name">${esc(l.name)}</span>
-          <span class="tile-sub">${esc(l.sub)}</span>
         </a>`).join("")}
     </div>
     <div class="card tappable" data-goto="calendar" style="margin-top:12px">
@@ -313,12 +313,18 @@ async function renderHome() {
 
   const { data: nums } = await supa.from("live_numbers").select("*");
   const platforms = [...new Set((nums || []).map((n) => n.platform))];
+  const METRIC_ORDER = ["Views", "Followers", "Subscribers", "Likes", "Comments", "Shares", "Saves"];
   $("#home-numbers").innerHTML = platforms.length
     ? platforms.map((p) => `
       <div class="card number-card">
-        <div class="muted">${esc(p)}</div>
-        ${(nums.filter((n) => n.platform === p).map((n) =>
-          `<div>${esc(n.metric)} <span class="value">${esc(n.value)}</span></div>`).join(""))}
+        <div class="muted" style="margin-bottom:4px">${esc(p)}</div>
+        ${(nums.filter((n) => n.platform === p)
+          .sort((a, b) => {
+            const ia = METRIC_ORDER.indexOf(a.metric), ib = METRIC_ORDER.indexOf(b.metric);
+            return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+          })
+          .map((n) =>
+          `<div class="metric-row"><span>${esc(n.metric)}</span><span class="value">${esc(n.value)}</span></div>`).join(""))}
       </div>`).join("")
     : `<div class="empty">No numbers yet. They appear here once Muse's analytics runs start writing them.</div>`;
 }
