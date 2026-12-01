@@ -667,8 +667,6 @@ async function renderChat() {
 // More: profile, theme, catalog count, settings, links out
 // ---------------------------------------------------------------------------
 async function renderMore() {
-  const { count } = await supa
-    .from("songs").select("*", { count: "exact", head: true });
   view().innerHTML = `
     <h2 class="section-title">More</h2>
     <div class="card">
@@ -689,14 +687,7 @@ async function renderMore() {
       </form>
       <p id="setpw-status" class="muted" role="status"></p>
     </div>
-    <div class="card">
-      <h3>Catalog</h3>
-      <div class="muted">${count ?? 0} songs. Full catalog browsing lands in a later phase.</div>
-    </div>
-    <div class="card">
-      <h3>Creative Hub</h3>
-      <div class="muted">Ideas and the Creation Studio live here in a later phase.</div>
-    </div>`;
+    `;
   $("#theme-btn").addEventListener("click", () => {
     const html = document.documentElement;
     html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
