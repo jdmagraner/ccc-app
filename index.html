@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Cross Company Crew</title>
+  <!-- Lets the app be added to the home screen and open like a real app. -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CCC">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- Sign-in screen: shown until a magic-link session exists. -->
+  <section id="auth-screen" class="screen">
+    <div class="auth-card">
+      <h1>Cross Company Crew</h1>
+      <p class="muted">Private app for David and Matthew.<br>
+      Enter your email and we will send you a one-tap sign-in link. No password.</p>
+      <form id="signin-form">
+        <label for="email">Email</label>
+        <input id="email" type="email" required autocomplete="email"
+               placeholder="you@example.com">
+        <button type="submit" class="primary">Email me a sign-in link</button>
+      </form>
+      <p id="signin-status" class="muted" role="status"></p>
+    </div>
+  </section>
+
+  <!-- App shell: shown once signed in. -->
+  <div id="app-shell" class="hidden">
+    <header class="app-bar">
+      <span class="app-title">Cross Company Crew</span>
+      <span id="who" class="muted"></span>
+    </header>
+
+    <main id="view"><!-- the active tab renders here --></main>
+
+    <nav class="dock" aria-label="Main">
+      <button data-tab="home" class="dock-btn active">Home</button>
+      <button data-tab="clips" class="dock-btn">Clips</button>
+      <button data-tab="calendar" class="dock-btn">Calendar</button>
+      <button data-tab="decisions" class="dock-btn">Decisions</button>
+      <button data-tab="chat" class="dock-btn">Chat</button>
+      <button data-tab="more" class="dock-btn">More</button>
+    </nav>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

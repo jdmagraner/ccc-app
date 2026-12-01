@@ -1,0 +1,172 @@
+/* Cross Company Crew App — scaffold styles.
+   Mobile-first, light theme by default, bottom dock always visible.
+   Mirrors the design language of the current CCC dashboard/app. */
+
+:root {
+  --bg: #ffffff;
+  --surface: #f6f6f4;
+  --surface-muted: #eeeeeb;
+  --text: #1c1c1a;
+  --muted: #6b6b66;
+  --border: #e2e2dc;
+  --accent: #b3541e;
+  --radius: 14px;
+}
+
+html[data-theme="dark"] {
+  --bg: #171716;
+  --surface: #212120;
+  --surface-muted: #2a2a29;
+  --text: #f2f2ee;
+  --muted: #a3a39c;
+  --border: #383835;
+  --accent: #e08a4c;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+
+/* ---------- sign-in ---------- */
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.auth-card { width: 100%; max-width: 380px; }
+.auth-card h1 { font-size: 1.5rem; margin: 0 0 8px; }
+.auth-card form { display: grid; gap: 10px; margin-top: 18px; }
+.auth-card input {
+  padding: 12px;
+  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* ---------- app shell ---------- */
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.app-title { font-weight: 700; }
+
+main {
+  padding: 16px;
+  padding-bottom: 110px; /* room for the always-visible dock */
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.dock {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.dock-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 12px 2px;
+  cursor: pointer;
+}
+.dock-btn.active { color: var(--accent); font-weight: 700; }
+
+/* ---------- cards & controls ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card h3 { margin: 0 0 6px; font-size: 1rem; }
+.card video { width: 100%; border-radius: 10px; margin-top: 8px; }
+
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row.between { justify-content: space-between; }
+
+button.primary {
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  padding: 12px 16px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+button.ghost {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 7px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+button.ghost.small { padding: 4px 10px; font-size: 0.78rem; }
+
+.numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.number-card { text-align: left; }
+.number-card .value { font-size: 1.6rem; font-weight: 700; }
+
+textarea, input[type="text"] {
+  width: 100%;
+  padding: 10px;
+  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.section-title { font-size: 1.05rem; margin: 18px 0 10px; }
+.empty {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  text-align: center;
+  color: var(--muted);
+}
+.msg { margin-bottom: 10px; }
+.msg .ref {
+  display: inline-block;
+  font-size: 0.75rem;
+  background: var(--surface-muted);
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-top: 4px;
+}
