@@ -44,6 +44,27 @@ function todayISO() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function addDaysISO(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const pad = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function dayLabel(iso, index) {
+  const d = new Date(iso + "T12:00:00");
+  const name = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  if (index === 0) return `Today — ${name}`;
+  if (index === 1) return `Tomorrow — ${name}`;
+  return name;
+}
+
+// Clickable rows and tiles that jump between tabs.
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-goto]");
+  if (g) renderTab(g.dataset.goto);
+});
+
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
@@ -232,22 +253,63 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Home: today + Live Numbers
+// Home: the overview. Alerts and numbers up top, quick access tiles to
+// Notion, Drive, and the social channels. Clips live on the Clips tab.
 // ---------------------------------------------------------------------------
+const QUICK_LINKS = [
+  { name: "Notion", sub: "CCC OS", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d" },
+  { name: "Drive", sub: "CCC folder", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
+  { name: "Clips Inbox", sub: "Temp Clips", url: "https://drive.google.com/drive/folders/1ZqJPhck63BndvOZawGeVCqlzIzS4WTqj" },
+  { name: "TikTok", sub: "@cross.company.crew", url: "https://www.tiktok.com/@cross.company.crew" },
+  { name: "Instagram", sub: "@cross.company.crew", url: "https://www.instagram.com/cross.company.crew" },
+  { name: "Facebook", sub: "Cross Company Crew", url: "https://www.facebook.com/profile.php?id=61579420326626" },
+  { name: "YouTube", sub: "@CrossCompanyCrew", url: "https://www.youtube.com/@CrossCompanyCrew" },
+  { name: "Website", sub: "crosscompanycrew.com", url: "https://crosscompanycrew.com" },
+];
+
 async function renderHome() {
-  view().innerHTML = `<h2 class="section-title">Today</h2><div id="home-slots"></div>
-    <h2 class="section-title">Live Numbers</h2><div id="home-numbers" class="numbers"></div>`;
+  view().innerHTML = `
+    <h2 class="section-title">Overview</h2>
+    <div id="home-alerts"></div>
+    <h2 class="section-title">Numbers</h2>
+    <div id="home-numbers" class="numbers"></div>
+    <h2 class="section-title">Quick access</h2>
+    <div class="tiles">
+      ${QUICK_LINKS.map((l) => `
+        <a class="tile" href="${l.url}" target="_blank" rel="noopener">
+          <span class="tile-name">${esc(l.name)}</span>
+          <span class="tile-sub">${esc(l.sub)}</span>
+        </a>`).join("")}
+    </div>
+    <div class="card tappable" data-goto="calendar" style="margin-top:12px">
+      <h3>Content calendar</h3>
+      <div class="muted">See the week ahead and the record of what posted. Tap to open.</div>
+    </div>`;
 
-  const { data: slots } = await supa
-    .from("slots")
-    .select("*, songs(title)")
-    .eq("slot_date", todayISO())
-    .order("scheduled_at", { ascending: true });
-
-  const clipMap = await clipsBySlot(slots || []);
-  $("#home-slots").innerHTML = slots && slots.length
-    ? slots.map((s) => slotCard(s, clipMap[s.id])).join("")
-    : `<div class="empty">Nothing scheduled for today yet.</div>`;
+  // Alerts: clips waiting on approval, open decisions, missed slots today.
+  const alerts = [];
+  const { data: ready } = await supa
+    .from("clips").select("id, title").eq("status", "ready");
+  for (const c of ready || []) {
+    alerts.push({ tab: "clips", text: `Ready for your approval: ${c.title}` });
+  }
+  const { data: openDecisions } = await supa
+    .from("decisions").select("id, title, status").in("status", ["pending", "recorded"]);
+  for (const d of openDecisions || []) {
+    alerts.push({ tab: "decisions", text: `Decision ${d.status}: ${d.title}` });
+  }
+  const { data: missed } = await supa
+    .from("slots").select("id, time_label, songs(title)")
+    .eq("slot_date", todayISO()).eq("status", "missed");
+  for (const s of missed || []) {
+    alerts.push({ tab: "calendar", text: `Missed today: ${s.time_label || ""} ${s.songs?.title || "slot"}` });
+  }
+  $("#home-alerts").innerHTML = alerts.length
+    ? alerts.map((a) => `
+      <div class="alert-row" data-goto="${a.tab}">
+        <span>${esc(a.text)}</span><span class="alert-arrow">›</span>
+      </div>`).join("")
+    : `<div class="empty">All clear. Nothing needs you right now.</div>`;
 
   const { data: nums } = await supa.from("live_numbers").select("*");
   const platforms = [...new Set((nums || []).map((n) => n.platform))];
@@ -262,54 +324,81 @@ async function renderHome() {
 }
 
 // ---------------------------------------------------------------------------
-// Clips: the production queue (work in progress)
+// Clips: where the clips live. A horizontal swipe across today and the
+// next two days, each day holding its slot cards with their clips. Any
+// clip in progress outside that window lists underneath.
 // ---------------------------------------------------------------------------
 const CLIP_STAGES = ["requested", "building", "ready", "approved"];
 
+async function clipCard(c) {
+  let video = "";
+  if (c.storage_path) {
+    const { data } = await supa.storage
+      .from("clips").createSignedUrl(c.storage_path, 3600);
+    if (data?.signedUrl) video = `<video controls preload="metadata" src="${data.signedUrl}"></video>`;
+    const { data: dl } = await supa.storage
+      .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
+    if (dl?.signedUrl) video += `
+      <div class="row" style="margin-top:10px">
+        <a class="btn ghost" href="${dl.signedUrl}">Download clip</a>
+      </div>`;
+  }
+  return `
+    <div class="card">
+      <div class="row between">
+        <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
+      </div>
+      <div class="muted">${esc(c.songs?.title || "")} · ${statusPill(c.status)}</div>
+      ${video}
+      ${c.status === "ready" ? `
+        <div class="row" style="margin-top:10px">
+          <button class="primary" data-approve="${c.id}">Approve</button>
+          <button class="ghost" data-deny="${c.id}">Deny</button>
+          <button class="ghost" data-edit="${c.id}">Edit</button>
+        </div>
+        <div id="edit-${c.id}"></div>` : ""}
+    </div>`;
+}
+
 async function renderClips() {
-  view().innerHTML = `<h2 class="section-title">Clips queue</h2><div id="clip-list"></div>`;
-  const { data: clips } = await supa
+  view().innerHTML = `<h2 class="section-title">Clips</h2>
+    <div class="muted" style="margin-bottom:8px">Swipe sideways: today, tomorrow, and the day after.</div>
+    <div id="clip-days" class="swipe"></div>
+    <div id="clip-extra"></div>`;
+
+  const days = [todayISO(), addDaysISO(1), addDaysISO(2)];
+  const { data: slots } = await supa
+    .from("slots")
+    .select("*, songs(title)")
+    .in("slot_date", days)
+    .order("scheduled_at", { ascending: true });
+  const clipMap = await clipsBySlot(slots || []);
+
+  $("#clip-days").innerHTML = days.map((iso, i) => {
+    const day = (slots || []).filter((s) => s.slot_date === iso);
+    return `
+      <section class="day-col">
+        <h3 class="day-head">${esc(dayLabel(iso, i))}</h3>
+        ${day.length
+          ? day.map((s) => slotCard(s, clipMap[s.id])).join("")
+          : `<div class="empty">Nothing planned.</div>`}
+      </section>`;
+  }).join("");
+
+  // Clips in progress whose slot sits outside the three-day window.
+  const slotIds = new Set((slots || []).map((s) => s.id));
+  const { data: active } = await supa
     .from("clips")
     .select("*, songs(title)")
     .in("status", CLIP_STAGES)
     .order("created_at", { ascending: false });
-
-  if (!clips || !clips.length) {
-    $("#clip-list").innerHTML = `<div class="empty">No clips in the queue. Request one from a slot and it lands here.</div>`;
-    return;
+  const extra = (active || []).filter((c) => !slotIds.has(c.slot_id));
+  if (extra.length) {
+    const cards = [];
+    for (const c of extra) cards.push(await clipCard(c));
+    $("#clip-extra").innerHTML =
+      `<h2 class="section-title">Also in progress</h2>` + cards.join("");
   }
-
-  const cards = [];
-  for (const c of clips) {
-    let video = "";
-    if (c.storage_path) {
-      const { data } = await supa.storage
-        .from("clips").createSignedUrl(c.storage_path, 3600);
-      if (data?.signedUrl) video = `<video controls preload="metadata" src="${data.signedUrl}"></video>`;
-      const { data: dl } = await supa.storage
-        .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
-      if (dl?.signedUrl) video += `
-        <div class="row" style="margin-top:10px">
-          <a class="btn ghost" href="${dl.signedUrl}">Download clip</a>
-        </div>`;
-    }
-    cards.push(`
-      <div class="card">
-        <div class="row between">
-          <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
-        </div>
-        <div class="muted">${esc(c.songs?.title || "")} · ${statusPill(c.status)}</div>
-        ${video}
-        ${c.status === "ready" ? `
-          <div class="row" style="margin-top:10px">
-            <button class="primary" data-approve="${c.id}">Approve</button>
-            <button class="ghost" data-deny="${c.id}">Deny</button>
-            <button class="ghost" data-edit="${c.id}">Edit</button>
-          </div>
-          <div id="edit-${c.id}"></div>` : ""}
-      </div>`);
-  }
-  $("#clip-list").innerHTML = cards.join("");
 }
 
 document.addEventListener("click", async (e) => {
@@ -346,27 +435,51 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Calendar: the record. Today first, past days as the archive.
+// Calendar: today first. A horizontal swipe across the week starting
+// today; past days below as the record of what posted.
 // ---------------------------------------------------------------------------
 async function renderCalendar() {
-  view().innerHTML = `<h2 class="section-title">Calendar</h2><div id="cal-list"></div>`;
-  const { data: slots } = await supa
+  view().innerHTML = `<h2 class="section-title">Calendar</h2>
+    <div class="muted" style="margin-bottom:8px">Swipe sideways through the week, starting today.</div>
+    <div id="cal-week" class="swipe"></div>
+    <h2 class="section-title">History</h2>
+    <div id="cal-history"></div>`;
+
+  const week = [0, 1, 2, 3, 4, 5, 6].map((n) => addDaysISO(n));
+  const { data: weekSlots } = await supa
     .from("slots")
     .select("*, songs(title)")
+    .in("slot_date", week)
+    .order("scheduled_at", { ascending: true });
+  const weekMap = await clipsBySlot(weekSlots || []);
+  $("#cal-week").innerHTML = week.map((iso, i) => {
+    const day = (weekSlots || []).filter((s) => s.slot_date === iso);
+    return `
+      <section class="day-col">
+        <h3 class="day-head">${esc(dayLabel(iso, i))}</h3>
+        ${day.length
+          ? day.map((s) => slotCard(s, weekMap[s.id])).join("")
+          : `<div class="empty">Nothing planned.</div>`}
+      </section>`;
+  }).join("");
+
+  const { data: past } = await supa
+    .from("slots")
+    .select("*, songs(title)")
+    .lt("slot_date", todayISO())
     .order("slot_date", { ascending: false })
     .order("scheduled_at", { ascending: true })
     .limit(120);
-
-  if (!slots || !slots.length) {
-    $("#cal-list").innerHTML = `<div class="empty">No slots yet. As days are planned and posted, they are kept here as the record.</div>`;
+  if (!past || !past.length) {
+    $("#cal-history").innerHTML = `<div class="empty">Nothing posted yet.</div>`;
     return;
   }
-  const clipMap = await clipsBySlot(slots);
+  const pastMap = await clipsBySlot(past);
   const byDate = {};
-  for (const s of slots) (byDate[s.slot_date] ||= []).push(s);
-  $("#cal-list").innerHTML = Object.entries(byDate).map(([date, day]) => `
-    <h3 class="section-title">${date === todayISO() ? "Today — " : ""}${esc(date)}</h3>
-    ${day.map((s) => slotCard(s, clipMap[s.id])).join("")}`).join("");
+  for (const s of past) (byDate[s.slot_date] ||= []).push(s);
+  $("#cal-history").innerHTML = Object.entries(byDate).map(([date, day]) => `
+    <h3 class="section-title">${esc(dayLabel(date, -1))}</h3>
+    ${day.map((s) => slotCard(s, pastMap[s.id])).join("")}`).join("");
 }
 
 // ---------------------------------------------------------------------------
