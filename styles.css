@@ -336,6 +336,8 @@ html[data-theme="dark"] body {
 }
 .auth-card .brand-mark-lg { margin-bottom: 10px; }
 .hero {
+  position: relative;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 13px;
@@ -347,6 +349,14 @@ html[data-theme="dark"] body {
     radial-gradient(120% 160% at 88% -20%, rgba(217, 164, 65, 0.5), rgba(217, 164, 65, 0) 55%),
     linear-gradient(120deg, #211a13 0%, #4a2417 58%, #7a2d1a 100%);
   box-shadow: 0 6px 18px rgba(122, 45, 26, 0.22);
+}
+.refresh-hint {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
 }
 .hero-title { font-weight: 800; font-size: 1.12rem; letter-spacing: 0.01em; }
 .hero .brand-accent { color: #e9b558; }

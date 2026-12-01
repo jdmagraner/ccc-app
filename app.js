@@ -65,6 +65,16 @@ document.addEventListener("click", (e) => {
   if (g) renderTab(g.dataset.goto);
 });
 
+// Tapping the Home hero banner hard-refreshes the app (the home-screen
+// version has no pull-to-refresh, and a cache-busting URL forces the
+// newest files instead of a cached copy).
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#hero-refresh")) return;
+  const u = new URL(window.location.href);
+  u.searchParams.set("v", Date.now());
+  window.location.replace(u.toString());
+});
+
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
@@ -346,12 +356,13 @@ const STREAM_LINKS = [
 
 async function renderHome() {
   view().innerHTML = `
-    <div class="hero">
+    <div class="hero" id="hero-refresh" title="Tap to refresh">
       <svg class="brand-mark brand-mark-lg" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#141311"/><circle cx="24" cy="24" r="22" fill="none" stroke="#f5f2ec" stroke-opacity="0.35" stroke-width="1"/><text x="24" y="29.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="12.5" fill="#f5f2ec" letter-spacing="0.5">CCC</text></svg>
       <div class="hero-text">
         <div class="hero-title">Cross Company <span class="brand-accent">Crew</span></div>
         <div class="hero-tag">Hip-hop first, every sound in faith</div>
       </div>
+      <span class="refresh-hint">Tap to refresh</span>
     </div>
     <div id="home-alerts"></div>
     <h2 class="section-title">Numbers</h2>
