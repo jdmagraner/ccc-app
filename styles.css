@@ -153,6 +153,28 @@ textarea, input[type="text"] {
   color: var(--text);
 }
 
+/* ---------- status pills ---------- */
+.pill {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #fff;
+  background: #8a8a84;
+  vertical-align: middle;
+}
+.pill-planned { background: #8a8a84; }
+.pill-requested { background: #c07f13; }
+.pill-building { background: #2f6fd0; }
+.pill-ready { background: #2e9e4f; }
+.pill-approved, .pill-posted { background: #1c6b34; }
+.pill-missed, .pill-declined { background: #c0392b; }
+.pill-cancelled { background: var(--surface-muted); color: var(--muted); }
+
+button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
+
 .section-title { font-size: 1.05rem; margin: 18px 0 10px; }
 .empty {
   border: 1px dashed var(--border);

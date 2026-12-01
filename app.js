@@ -139,6 +139,85 @@ async function logAction(verb, card_type, card_id, body) {
 }
 
 // ---------------------------------------------------------------------------
+// Slot cards (shared by Home and Calendar): status pill, linked clip
+// preview, and the Request clip/story button that starts Muse's loop.
+// ---------------------------------------------------------------------------
+const slotsCache = {}; // slot id -> slot row, for the request handler
+
+function statusPill(status) {
+  const s = String(status || "planned");
+  return `<span class="pill pill-${esc(s)}">${esc(s)}</span>`;
+}
+
+// One clips query per render, keyed by slot_id (newest clip per slot),
+// with signed preview URLs resolved for clips that have a file.
+async function clipsBySlot(slots) {
+  const map = {};
+  const ids = (slots || []).map((s) => s.id);
+  if (!ids.length) return map;
+  const { data: clips } = await supa
+    .from("clips")
+    .select("*")
+    .in("slot_id", ids)
+    .order("created_at", { ascending: false });
+  for (const c of clips || []) {
+    if (!map[c.slot_id]) map[c.slot_id] = c;
+  }
+  await Promise.all(Object.values(map).map(async (c) => {
+    if (c.storage_path) {
+      const { data } = await supa.storage
+        .from("clips").createSignedUrl(c.storage_path, 3600);
+      if (data?.signedUrl) c._signedUrl = data.signedUrl;
+    }
+  }));
+  return map;
+}
+
+function slotCard(s, clip) {
+  slotsCache[s.id] = s;
+  const name = s.songs?.title || "Slot";
+  return `
+    <div class="card">
+      <div class="row between">
+        <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
+        ${talkButton("slot", s.id, name)}
+      </div>
+      <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${statusPill(s.status)}</div>
+      ${clip ? `<div class="muted" style="margin-top:6px">Clip: ${statusPill(clip.status)}</div>` : ""}
+      ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
+      ${s.status === "planned" ? `
+        <div class="row" style="margin-top:10px">
+          <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
+        </div>` : ""}
+    </div>`;
+}
+
+// Request clip/story: create the clip row, flip the slot to 'requested',
+// and log the pick. The ccc-app-watch job on Muse's side picks it up,
+// acks it, and starts the build.
+document.addEventListener("click", async (e) => {
+  const req = e.target.closest("[data-request]");
+  if (!req) return;
+  const s = slotsCache[req.dataset.request];
+  if (!s || s.status !== "planned") return;
+  req.disabled = true;
+  const songName = s.songs?.title || "Story";
+  const title = `${songName} — ${s.slot_date} ${s.time_label || ""}`.trim();
+  const { error } = await supa.from("clips").insert({
+    slot_id: s.id,
+    song_id: s.song_id ?? null,
+    title,
+    status: "requested",
+    created_by: session.user.id,
+  });
+  if (error) { req.disabled = false; return; }
+  await supa.from("slots").update({ status: "requested" }).eq("id", s.id);
+  await logAction("pick", "slot", s.id,
+    `${s.slot_type === "story" ? "Request story" : "Request clip"}: ${s.slot_date} ${s.time_label || ""} ${songName}`);
+  renderTab(currentTab);
+});
+
+// ---------------------------------------------------------------------------
 // Home: today + Live Numbers
 // ---------------------------------------------------------------------------
 async function renderHome() {
@@ -151,15 +230,9 @@ async function renderHome() {
     .eq("slot_date", todayISO())
     .order("scheduled_at", { ascending: true });
 
+  const clipMap = await clipsBySlot(slots || []);
   $("#home-slots").innerHTML = slots && slots.length
-    ? slots.map((s) => `
-      <div class="card">
-        <div class="row between">
-          <h3>${esc(s.time_label || "")} — ${esc(s.songs?.title || "Slot")}</h3>
-          ${talkButton("slot", s.id, s.songs?.title || "Slot")}
-        </div>
-        <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${esc(s.status)}</div>
-      </div>`).join("")
+    ? slots.map((s) => slotCard(s, clipMap[s.id])).join("")
     : `<div class="empty">Nothing scheduled for today yet.</div>`;
 
   const { data: nums } = await supa.from("live_numbers").select("*");
@@ -205,7 +278,7 @@ async function renderClips() {
         <div class="row between">
           <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
         </div>
-        <div class="muted">${esc(c.songs?.title || "")} · ${esc(c.status)}</div>
+        <div class="muted">${esc(c.songs?.title || "")} · ${statusPill(c.status)}</div>
         ${video}
         ${c.status === "ready" ? `
           <div class="row" style="margin-top:10px">
@@ -268,18 +341,12 @@ async function renderCalendar() {
     $("#cal-list").innerHTML = `<div class="empty">No slots yet. As days are planned and posted, they are kept here as the record.</div>`;
     return;
   }
+  const clipMap = await clipsBySlot(slots);
   const byDate = {};
   for (const s of slots) (byDate[s.slot_date] ||= []).push(s);
   $("#cal-list").innerHTML = Object.entries(byDate).map(([date, day]) => `
     <h3 class="section-title">${date === todayISO() ? "Today — " : ""}${esc(date)}</h3>
-    ${day.map((s) => `
-      <div class="card">
-        <div class="row between">
-          <h3>${esc(s.time_label || "")} — ${esc(s.songs?.title || "Slot")}</h3>
-          ${talkButton("slot", s.id, s.songs?.title || "Slot")}
-        </div>
-        <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${esc(s.status)}</div>
-      </div>`).join("")}`).join("");
+    ${day.map((s) => slotCard(s, clipMap[s.id])).join("")}`).join("");
 }
 
 // ---------------------------------------------------------------------------
