@@ -337,6 +337,13 @@ const QUICK_LINKS = [
   { name: "Website", icon: "https://cdn.simpleicons.org/googlechrome", url: "https://crosscompanycrew.com" },
 ];
 
+const STREAM_LINKS = [
+  { name: "Spotify", icon: "https://cdn.simpleicons.org/spotify", url: "https://open.spotify.com/artist/0j6sH1kk0VgjHu6xrCn674" },
+  { name: "Apple Music", icon: "https://cdn.simpleicons.org/applemusic", url: "https://music.apple.com/us/album/all-in/1876548300" },
+  { name: "Amazon Music", icon: "https://cdn.simpleicons.org/amazonmusic", url: "https://music.amazon.com/albums/B0GMP7SRZR" },
+  { name: "YT Music", icon: "https://cdn.simpleicons.org/youtubemusic", url: "https://music.youtube.com/playlist?list=OLAK5uy_l9dCIiT7ze9anjks1ZFtPmdkSsB6TZA3k" },
+];
+
 async function renderHome() {
   view().innerHTML = `
     <div class="hero">
@@ -352,6 +359,14 @@ async function renderHome() {
     <h2 class="section-title">Quick access</h2>
     <div class="tiles">
       ${QUICK_LINKS.map((l) => `
+        <a class="tile" href="${l.url}" target="_blank" rel="noopener">
+          <img class="tile-icon" src="${l.icon}" alt="" loading="lazy">
+          <span class="tile-name">${esc(l.name)}</span>
+        </a>`).join("")}
+    </div>
+    <h2 class="section-title">Streaming</h2>
+    <div class="tiles">
+      ${STREAM_LINKS.map((l) => `
         <a class="tile" href="${l.url}" target="_blank" rel="noopener">
           <img class="tile-icon" src="${l.icon}" alt="" loading="lazy">
           <span class="tile-name">${esc(l.name)}</span>
