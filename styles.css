@@ -135,6 +135,18 @@ button.ghost {
 }
 button.ghost.small { padding: 4px 10px; font-size: 0.78rem; }
 
+a.btn.ghost {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 7px 12px;
+  font-size: 0.85rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .numbers {
   display: grid;
   grid-template-columns: 1fr 1fr;

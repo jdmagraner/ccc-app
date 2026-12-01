@@ -168,6 +168,9 @@ async function clipsBySlot(slots) {
       const { data } = await supa.storage
         .from("clips").createSignedUrl(c.storage_path, 3600);
       if (data?.signedUrl) c._signedUrl = data.signedUrl;
+      const { data: dl } = await supa.storage
+        .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
+      if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
     }
   }));
   return map;
@@ -185,6 +188,10 @@ function slotCard(s, clip) {
       <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${statusPill(s.status)}</div>
       ${clip ? `<div class="muted" style="margin-top:6px">Clip: ${statusPill(clip.status)}</div>` : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
+      ${clip?._downloadUrl ? `
+        <div class="row" style="margin-top:10px">
+          <a class="btn ghost" href="${clip._downloadUrl}">Download clip</a>
+        </div>` : ""}
       ${s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
@@ -279,6 +286,12 @@ async function renderClips() {
       const { data } = await supa.storage
         .from("clips").createSignedUrl(c.storage_path, 3600);
       if (data?.signedUrl) video = `<video controls preload="metadata" src="${data.signedUrl}"></video>`;
+      const { data: dl } = await supa.storage
+        .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
+      if (dl?.signedUrl) video += `
+        <div class="row" style="margin-top:10px">
+          <a class="btn ghost" href="${dl.signedUrl}">Download clip</a>
+        </div>`;
     }
     cards.push(`
       <div class="card">
