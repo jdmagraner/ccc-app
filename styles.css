@@ -312,3 +312,48 @@ img, video { max-width: 100%; }
 }
 .auth-alt { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
 #setpw-form input { width: 100%; }
+
+/* CCC brand identity: warm gradient wash, branded header, Home hero */
+body {
+  background: linear-gradient(180deg, #fdfaf5 0%, var(--bg) 220px);
+  background-attachment: fixed;
+}
+html[data-theme="dark"] body {
+  background: linear-gradient(180deg, #221c15 0%, var(--bg) 220px);
+  background-attachment: fixed;
+}
+.brand-mark { width: 30px; height: 30px; flex: 0 0 auto; }
+.brand-mark-lg { width: 46px; height: 46px; }
+.brand-accent { color: var(--accent); }
+.app-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.app-bar { position: sticky; }
+.app-bar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 3px;
+  background: linear-gradient(90deg, #d9a441, #b3541e 55%, #7a2d1a);
+}
+.auth-card .brand-mark-lg { margin-bottom: 10px; }
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  color: #f5f2ec;
+  background:
+    radial-gradient(120% 160% at 88% -20%, rgba(217, 164, 65, 0.5), rgba(217, 164, 65, 0) 55%),
+    linear-gradient(120deg, #211a13 0%, #4a2417 58%, #7a2d1a 100%);
+  box-shadow: 0 6px 18px rgba(122, 45, 26, 0.22);
+}
+.hero-title { font-weight: 800; font-size: 1.12rem; letter-spacing: 0.01em; }
+.hero .brand-accent { color: #e9b558; }
+.hero-tag {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.82;
+}

@@ -17,7 +17,8 @@
   <!-- Sign-in screen: shown until a magic-link session exists. -->
   <section id="auth-screen" class="screen">
     <div class="auth-card">
-      <h1>Cross Company Crew</h1>
+      <svg class="brand-mark brand-mark-lg" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#141311"/><text x="24" y="29.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="12.5" fill="#f5f2ec" letter-spacing="0.5">CCC</text></svg>
+      <h1>Cross Company <span class="brand-accent">Crew</span></h1>
       <p class="muted">Private app for David and Matthew.</p>
       <form id="password-form">
         <label for="pw-email">Email</label>
@@ -60,7 +61,10 @@
   <!-- App shell: shown once signed in. -->
   <div id="app-shell" class="hidden">
     <header class="app-bar">
-      <span class="app-title">Cross Company Crew</span>
+      <span class="app-brand">
+        <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#141311"/><text x="24" y="29.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="12.5" fill="#f5f2ec" letter-spacing="0.5">CCC</text></svg>
+        <span class="app-title">Cross Company <span class="brand-accent">Crew</span></span>
+      </span>
       <span id="who" class="muted"></span>
     </header>
 
