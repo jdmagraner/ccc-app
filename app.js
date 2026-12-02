@@ -237,7 +237,7 @@ function renderTab(tab) {
 // Every card gets a talk button: it attaches that card to the next
 // Brother Talk message and jumps to the Chat tab.
 function talkButton(cardType, cardId, label) {
-  return `<button class="ghost small" data-talk="${cardType}|${cardId}|${esc(label)}">Talk</button>`;
+  return `<button class="ghost small talk-btn" data-talk="${cardType}|${cardId}|${esc(label)}" aria-label="Talk about this" title="Talk about this"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></button>`;
 }
 
 document.addEventListener("click", (e) => {
@@ -246,6 +246,13 @@ document.addEventListener("click", (e) => {
   const [card_type, card_id, label] = t.dataset.talk.split("|");
   pendingCardRef = { card_type, card_id, label };
   renderTab("chat");
+});
+
+// A reference chip in Brother Talk jumps to the tab that holds the card.
+document.addEventListener("click", (e) => {
+  const r = e.target.closest("[data-refjump]");
+  if (!r) return;
+  renderTab(r.dataset.refjump);
 });
 
 async function logAction(verb, card_type, card_id, body) {
@@ -761,13 +768,42 @@ async function renderChat() {
     .order("created_at", { ascending: true })
     .limit(200);
 
+  // Resolve each message's card reference into a real label (what the card
+  // actually is) so the chip in the thread says what it points at.
+  const refLabels = {};
+  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions" };
+  const idsByType = {};
+  (msgs || []).forEach((m) => {
+    if (m.card_type && m.card_id) {
+      if (!idsByType[m.card_type]) idsByType[m.card_type] = new Set();
+      idsByType[m.card_type].add(m.card_id);
+    }
+  });
+  if (idsByType.slot) {
+    const { data } = await supa.from("slots").select("id, slot_date, time_label, songs(title)").in("id", [...idsByType.slot]);
+    (data || []).forEach((s) => {
+      const d = new Date(s.slot_date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      refLabels[s.id] = `${d} · ${s.time_label || ""} · ${s.songs?.title || "Slot"}`;
+    });
+  }
+  if (idsByType.clip) {
+    const { data } = await supa.from("clips").select("id, title").in("id", [...idsByType.clip]);
+    (data || []).forEach((c) => { refLabels[c.id] = c.title; });
+  }
+  if (idsByType.decision) {
+    const { data } = await supa.from("decisions").select("id, title").in("id", [...idsByType.decision]);
+    (data || []).forEach((d) => { refLabels[d.id] = d.title; });
+  }
+
   $("#msg-list").innerHTML = msgs && msgs.length
     ? msgs.map((m) => `
       <div class="msg">
         <strong>${esc(m.profiles?.display_name || "…")}</strong>
         <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
         <div>${esc(m.body)}</div>
-        ${m.card_type ? `<span class="ref">Re: ${esc(m.card_type)}</span>` : ""}
+        ${m.card_type ? (refLabels[m.card_id]
+          ? `<button class="ref" type="button" data-refjump="${refTabs[m.card_type] || "home"}">Re: ${esc(refLabels[m.card_id])}</button>`
+          : `<span class="ref">Re: ${esc(m.card_type)}</span>`) : ""}
       </div>`).join("")
     : `<div class="empty">No messages yet. Say hello.</div>`;
 

@@ -357,6 +357,18 @@ html[data-theme="light"] .msg {
   padding: 2px 8px;
   margin-top: 4px;
 }
+button.ref {
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.talk-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
 
 /* Horizontal day swipe (Clips three-day view, Calendar week view) */
 .swipe {
