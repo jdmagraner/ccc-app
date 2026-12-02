@@ -1,26 +1,20 @@
-/* Cross Company Crew App — scaffold styles.
-   Mobile-first, light theme by default, bottom dock always visible.
-   Mirrors the design language of the current CCC dashboard/app. */
+/* Cross Company Crew App — premium dark brand theme.
+   Inspired by the CCC brand mockup: near-black studio backdrop, ember red
+   and gold accents, glassy dark cards, the real CCC logo throughout. */
 
 :root {
-  --bg: #ffffff;
-  --surface: #f6f6f4;
-  --surface-muted: #eeeeeb;
-  --text: #1c1c1a;
-  --muted: #6b6b66;
-  --border: #e2e2dc;
-  --accent: #b3541e;
-  --radius: 14px;
-}
-
-html[data-theme="dark"] {
-  --bg: #171716;
-  --surface: #212120;
-  --surface-muted: #2a2a29;
-  --text: #f2f2ee;
-  --muted: #a3a39c;
-  --border: #383835;
-  --accent: #e08a4c;
+  --bg: #0d0b09;
+  --surface: #171310;
+  --surface-2: #1f1915;
+  --surface-muted: #262019;
+  --text: #f5f0e8;
+  --muted: #a79c8d;
+  --border: rgba(245, 240, 232, 0.09);
+  --border-strong: rgba(245, 240, 232, 0.16);
+  --accent: #e33224;
+  --accent-deep: #b91f14;
+  --gold: #e9a13b;
+  --radius: 16px;
 }
 
 * { box-sizing: border-box; }
@@ -30,8 +24,12 @@ html, body { overflow-x: hidden; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: var(--bg);
   color: var(--text);
+  background:
+    radial-gradient(130% 70% at 88% -10%, rgba(227, 50, 36, 0.17), rgba(227, 50, 36, 0) 55%),
+    radial-gradient(110% 60% at -12% 108%, rgba(224, 138, 46, 0.10), rgba(224, 138, 46, 0) 52%),
+    var(--bg);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -46,13 +44,23 @@ body {
   justify-content: center;
   padding: 20px;
 }
-.auth-card { width: 100%; max-width: 380px; }
-.auth-card h1 { font-size: 1.5rem; margin: 0 0 8px; }
-.auth-card form { display: grid; gap: 10px; margin-top: 18px; }
+.auth-card { width: 100%; max-width: 380px; text-align: center; }
+.auth-logo {
+  width: 218px;
+  max-width: 72vw;
+  height: auto;
+  border-radius: 18px;
+  margin: 0 auto 14px;
+  display: block;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border);
+}
+.auth-card h1 { font-size: 1.45rem; margin: 0 0 6px; letter-spacing: 0.01em; }
+.auth-card form { display: grid; gap: 10px; margin-top: 18px; text-align: left; }
+.auth-card label { font-size: 0.82rem; color: var(--muted); letter-spacing: 0.04em; }
 .auth-card input {
   padding: 12px;
   font-size: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -65,13 +73,31 @@ body {
   z-index: 10;
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  background: var(--bg);
+  padding: 10px 16px;
+  background: rgba(13, 11, 9, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
-.app-title { font-weight: 700; }
+.app-bar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--gold) 55%, rgba(233, 161, 59, 0));
+}
+.app-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-logo {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--border-strong), 0 2px 10px rgba(0, 0, 0, 0.5);
+  flex: 0 0 auto;
+}
+.app-title { font-weight: 800; letter-spacing: 0.01em; }
+.brand-accent { color: var(--gold); }
 
 main {
   padding: 16px;
@@ -86,7 +112,9 @@ main {
   z-index: 20;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  background: var(--bg);
+  background: rgba(16, 13, 11, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -105,15 +133,20 @@ main {
   min-width: 0;
 }
 .dock-btn svg { width: 23px; height: 23px; }
-.dock-btn.active { color: var(--accent); font-weight: 700; }
+.dock-btn.active {
+  color: var(--accent);
+  font-weight: 700;
+  filter: drop-shadow(0 0 9px rgba(227, 50, 36, 0.45));
+}
 
 /* ---------- cards & controls ---------- */
 .card {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px;
   margin-bottom: 12px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(245, 240, 232, 0.05);
 }
 .card h3 { margin: 0 0 6px; font-size: 1rem; }
 .card video { width: 100%; border-radius: 10px; margin-top: 8px; }
@@ -125,17 +158,20 @@ button.primary {
   appearance: none;
   border: 0;
   border-radius: var(--radius);
-  background: var(--accent);
+  background: linear-gradient(180deg, #ec4034, var(--accent-deep));
   color: #fff;
   padding: 12px 16px;
   font-size: 1rem;
+  font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 6px 18px rgba(227, 50, 36, 0.28);
 }
+button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
 button.ghost {
   appearance: none;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: var(--bg);
+  background: rgba(245, 240, 232, 0.04);
   color: var(--text);
   padding: 7px 12px;
   font-size: 0.85rem;
@@ -145,9 +181,9 @@ button.ghost.small { padding: 4px 10px; font-size: 0.78rem; }
 
 a.btn.ghost {
   display: inline-block;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: var(--bg);
+  background: rgba(245, 240, 232, 0.04);
   color: var(--text);
   padding: 7px 12px;
   font-size: 0.85rem;
@@ -174,7 +210,7 @@ textarea, input[type="text"], input[type="password"] {
   width: 100%;
   padding: 10px;
   font-size: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -189,10 +225,10 @@ textarea, input[type="text"], input[type="password"] {
   font-weight: 600;
   line-height: 1.5;
   color: #fff;
-  background: #8a8a84;
+  background: #6f6a61;
   vertical-align: middle;
 }
-.pill-planned { background: #8a8a84; }
+.pill-planned { background: #6f6a61; }
 .pill-requested { background: #c07f13; }
 .pill-building { background: #2f6fd0; }
 .pill-ready { background: #2e9e4f; }
@@ -200,11 +236,16 @@ textarea, input[type="text"], input[type="password"] {
 .pill-missed, .pill-declined { background: #c0392b; }
 .pill-cancelled { background: var(--surface-muted); color: var(--muted); }
 
-button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
-
-.section-title { font-size: 1.05rem; margin: 18px 0 10px; }
+.section-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 20px 0 10px;
+}
 .empty {
-  border: 1px dashed var(--border);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius);
   padding: 18px;
   text-align: center;
@@ -242,7 +283,7 @@ button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
   font-size: 1rem;
 }
 
-/* Home quick access tiles: real brand icons, like the dashboard */
+/* Home quick access + streaming tiles: glassy, brand icons with a warm glow */
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -256,12 +297,16 @@ button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
   padding: 13px 4px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: linear-gradient(180deg, rgba(245, 240, 232, 0.055), rgba(245, 240, 232, 0.02));
+  box-shadow: inset 0 1px 0 rgba(245, 240, 232, 0.06), 0 6px 16px rgba(0, 0, 0, 0.28);
   color: var(--text);
   text-decoration: none;
   min-width: 0;
 }
-.tile-icon { width: 27px; height: 27px; }
+.tile-icon {
+  width: 27px; height: 27px;
+  filter: drop-shadow(0 2px 8px rgba(227, 50, 36, 0.22));
+}
 .tile-name {
   font-weight: 600;
   font-size: 0.72rem;
@@ -282,7 +327,8 @@ button.primary.small { padding: 8px 14px; font-size: 0.9rem; }
   border: 1px solid var(--border);
   border-left: 4px solid var(--accent);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
   cursor: pointer;
 }
 .alert-arrow { font-size: 1.2rem; opacity: 0.6; }
@@ -304,51 +350,48 @@ img, video { max-width: 100%; }
   appearance: none;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--gold);
   font-size: 0.9rem;
   padding: 6px 2px;
   cursor: pointer;
   text-decoration: underline;
 }
-.auth-alt { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+.auth-alt { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; justify-content: center; }
 #setpw-form input { width: 100%; }
 
-/* CCC brand identity: warm gradient wash, branded header, Home hero */
-body {
-  background: linear-gradient(180deg, #fdfaf5 0%, var(--bg) 220px);
-  background-attachment: fixed;
-}
-html[data-theme="dark"] body {
-  background: linear-gradient(180deg, #221c15 0%, var(--bg) 220px);
-  background-attachment: fixed;
-}
-.brand-mark { width: 30px; height: 30px; flex: 0 0 auto; }
-.brand-mark-lg { width: 46px; height: 46px; }
-.brand-accent { color: var(--accent); }
-.app-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.app-bar { position: sticky; }
-.app-bar::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 3px;
-  background: linear-gradient(90deg, #d9a441, #b3541e 55%, #7a2d1a);
-}
-.auth-card .brand-mark-lg { margin-bottom: 10px; }
+/* ---------- Home hero: the brand banner (tap to refresh) ---------- */
 .hero {
   position: relative;
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 16px;
+  gap: 14px;
+  padding: 18px 16px;
   margin-bottom: 14px;
-  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-radius: 20px;
   color: #f5f2ec;
   background:
-    radial-gradient(120% 160% at 88% -20%, rgba(217, 164, 65, 0.5), rgba(217, 164, 65, 0) 55%),
-    linear-gradient(120deg, #211a13 0%, #4a2417 58%, #7a2d1a 100%);
-  box-shadow: 0 6px 18px rgba(122, 45, 26, 0.22);
+    radial-gradient(130% 170% at 92% -30%, rgba(227, 50, 36, 0.38), rgba(227, 50, 36, 0) 55%),
+    radial-gradient(120% 160% at 0% 120%, rgba(233, 161, 59, 0.16), rgba(233, 161, 59, 0) 50%),
+    linear-gradient(125deg, #17110d 0%, #241611 55%, #3a140d 100%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(245, 240, 232, 0.07);
+}
+.hero-logo {
+  width: 74px; height: 74px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 1px rgba(245, 240, 232, 0.22), 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 26px rgba(227, 50, 36, 0.25);
+}
+.hero-title { font-weight: 800; font-size: 1.22rem; letter-spacing: 0.01em; }
+.hero .brand-accent { color: var(--gold); }
+.hero-tag {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.85;
 }
 .refresh-hint {
   position: absolute;
@@ -356,14 +399,5 @@ html[data-theme="dark"] body {
   bottom: 10px;
   font-size: 0.68rem;
   letter-spacing: 0.04em;
-  opacity: 0.75;
-}
-.hero-title { font-weight: 800; font-size: 1.12rem; letter-spacing: 0.01em; }
-.hero .brand-accent { color: #e9b558; }
-.hero-tag {
-  margin-top: 2px;
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.82;
+  opacity: 0.7;
 }
