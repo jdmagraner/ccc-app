@@ -898,47 +898,142 @@ async function renderCalendar() {
 // Decisions: Recorded -> Fulfilled (by Muse) -> cleared
 // ---------------------------------------------------------------------------
 async function renderDecisions() {
-  view().innerHTML = `<h2 class="section-title">Decisions</h2><div id="dec-list"></div>`;
-  const { data: decisions } = await supa
-    .from("decisions")
-    .select("*")
-    .neq("status", "cleared")
-    .order("created_at", { ascending: false });
+  view().innerHTML = `<h2 class="section-title">Decisions</h2><div id="dec-list"></div><div id="dec-arch"></div>`;
+  const [{ data: decisions }, { data: archived }, { data: profiles }] = await Promise.all([
+    supa.from("decisions").select("*")
+      .not("status", "in", '("cleared","archived")')
+      .order("created_at", { ascending: false }),
+    supa.from("decisions").select("*").eq("status", "archived")
+      .order("created_at", { ascending: false }),
+    supa.from("profiles").select("id, display_name"),
+  ]);
+  const names = {};
+  (profiles || []).forEach((p) => { names[p.id] = p.display_name; });
+  const bodyHtml = (d) => d.body ? `<div>${esc(d.body).replace(/\n/g, "<br>")}</div>` : "";
+  const stamp = (d) => d.decided_by
+    ? `<div class="muted">Decided by ${esc(names[d.decided_by] || "…")} · ${new Date(d.decided_at).toLocaleString()}</div>` : "";
 
-  $("#dec-list").innerHTML = decisions && decisions.length
-    ? decisions.map((d) => `
-      <div class="card">
+  const card = (d) => `
+    <div class="dec-row">
+      <div class="dec-actions">
+        <button class="dec-act arch" type="button" data-dec-archive="${d.id}">Archive</button>
+        <button class="dec-act del" type="button" data-dec-delete="${d.id}">Delete</button>
+      </div>
+      <div class="card dec-card" data-dec-swipe="${d.id}">
         <div class="row between">
           <h3>${esc(d.title)}</h3>
           ${d.card_type ? talkButton(d.card_type, d.card_id, d.title) : ""}
         </div>
-        ${d.body ? `<div>${esc(d.body)}</div>` : ""}
+        ${bodyHtml(d)}
         <div class="muted">Status: ${esc(d.status)}</div>
+        ${stamp(d)}
+        ${d.status === "pending" ? `
         <div class="row" style="margin-top:8px">
-          ${d.status === "pending"
-            ? `<button class="primary" data-decide="${d.id}">Record my decision</button>` : ""}
-          ${d.status === "fulfilled"
-            ? `<button class="ghost" data-clear="${d.id}">Clear</button>` : ""}
+          <button class="primary" data-dec-yes="${d.id}">Yes</button>
+          <button class="ghost" data-dec-nope="${d.id}">Nope</button>
+          <button class="ghost" data-dec-edit="${d.id}">Edit</button>
         </div>
-      </div>`).join("")
-    : `<div class="empty">Nothing waiting on a decision.</div>`;
-}
+        <div class="dec-editbox" id="dec-edit-${d.id}" style="display:none">
+          <textarea id="dec-note-${d.id}" rows="3" placeholder="Write back your take or your edit…"></textarea>
+          <div class="row" style="margin-top:6px">
+            <button class="primary" data-dec-editsave="${d.id}">Save my edit</button>
+          </div>
+        </div>` : ""}
+      </div>
+    </div>`;
 
-document.addEventListener("click", async (e) => {
-  const decide = e.target.closest("[data-decide]");
-  const clear = e.target.closest("[data-clear]");
-  if (decide) {
+  $("#dec-list").innerHTML = decisions && decisions.length
+    ? decisions.map(card).join("")
+    : `<div class="empty">Nothing waiting on a decision.</div>`;
+
+  $("#dec-arch").innerHTML = archived && archived.length ? `
+    <h2 class="section-title">Archived</h2>
+    ${archived.map((d) => `
+      <div class="card archived-card">
+        <h3>${esc(d.title)}</h3>
+        ${bodyHtml(d)}
+        <div class="row" style="margin-top:8px">
+          <button class="ghost" data-dec-restore="${d.id}">Restore</button>
+          <button class="ghost" data-dec-delete="${d.id}">Delete</button>
+        </div>
+      </div>`).join("")}` : "";
+
+  const decide = async (id, outcome, note) => {
+    const d = (decisions || []).find((x) => x.id === id);
+    const line = outcome === "edit" ? `Decision: EDIT — ${note}` : `Decision: ${outcome.toUpperCase()}`;
     await supa.from("decisions").update({
       status: "recorded", decided_by: session.user.id, decided_at: new Date().toISOString(),
-    }).eq("id", decide.dataset.decide);
-    await logAction("pick", "decision", decide.dataset.decide, null);
+      body: (d && d.body ? d.body + "\n\n" : "") + line,
+    }).eq("id", id);
+    await logAction(outcome === "edit" ? "decide_edit" : outcome === "yes" ? "decide_yes" : "decide_nope",
+      "decision", id, note || null);
     renderDecisions();
-  }
-  if (clear) {
-    await supa.from("decisions").update({ status: "cleared" }).eq("id", clear.dataset.clear);
-    renderDecisions();
-  }
-});
+  };
+  document.querySelectorAll("[data-dec-yes]").forEach((b) =>
+    b.addEventListener("click", () => decide(b.dataset.decYes, "yes")));
+  document.querySelectorAll("[data-dec-nope]").forEach((b) =>
+    b.addEventListener("click", () => decide(b.dataset.decNope, "nope")));
+  document.querySelectorAll("[data-dec-edit]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const box = $(`#dec-edit-${b.dataset.decEdit}`);
+      if (box) { box.style.display = box.style.display === "none" ? "" : "none"; $(`#dec-note-${b.dataset.decEdit}`)?.focus(); }
+    }));
+  document.querySelectorAll("[data-dec-editsave]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const note = ($(`#dec-note-${b.dataset.decEditsave}`)?.value || "").trim();
+      if (!note) return;
+      decide(b.dataset.decEditsave, "edit", note);
+    }));
+  document.querySelectorAll("[data-dec-archive]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await supa.from("decisions").update({ status: "archived" }).eq("id", b.dataset.decArchive);
+      renderDecisions();
+    }));
+  document.querySelectorAll("[data-dec-restore]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await supa.from("decisions").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", b.dataset.decRestore);
+      renderDecisions();
+    }));
+  document.querySelectorAll("[data-dec-delete]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      if (!confirm("Delete this decision? It will be removed from the board.")) return;
+      await supa.from("decisions").delete().eq("id", b.dataset.decDelete);
+      renderDecisions();
+    }));
+
+  // Swipe a decision card left to reveal Archive and Delete, same feel
+  // as the Brother Talk message swipe. The swipe alone fires nothing.
+  const closeSwipe = (el) => { el.style.transition = "transform 0.18s ease"; el.style.transform = ""; };
+  document.querySelectorAll("#dec-list [data-dec-swipe]").forEach((el) => {
+    const tray = el.parentElement.querySelector(".dec-actions");
+    const width = tray ? tray.offsetWidth : 0;
+    let startX = 0, startY = 0, dx = 0, active = false, decided = false, wasOpen = false;
+    el.addEventListener("pointerdown", (e) => {
+      startX = e.clientX; startY = e.clientY; dx = 0; active = true; decided = false;
+      wasOpen = el.style.transform.startsWith("translateX(-");
+      el.style.transition = "none";
+      document.querySelectorAll("#dec-list [data-dec-swipe]").forEach((o) => { if (o !== el) closeSwipe(o); });
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!active) return;
+      const mx = e.clientX - startX, my = e.clientY - startY;
+      if (!decided && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { active = false; closeSwipe(el); return; }
+      if (Math.abs(mx) > 6) decided = true;
+      if (!decided) return;
+      dx = Math.min(0, Math.max(-width, mx));
+      el.style.transform = `translateX(${dx}px)`;
+    });
+    const end = () => {
+      if (!active) return;
+      active = false;
+      el.style.transition = "transform 0.18s ease";
+      if (wasOpen && dx === 0) { el.style.transform = ""; return; }
+      el.style.transform = dx < -40 ? `translateX(${-width}px)` : "";
+    };
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Chat: Brother Talk inside the app, with card references

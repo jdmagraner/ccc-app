@@ -459,6 +459,55 @@ button.ref {
 }
 div.quote { cursor: default; }
 .msg.flash { outline: 2px solid var(--accent); }
+/* Decision cards: Yes / Nope / Edit up front, and a swipe-left tray
+   behind the card with Archive (kept, restorable) and Delete (gone). */
+.dec-row {
+  position: relative;
+  margin-bottom: 12px;
+}
+.dec-row .dec-card {
+  margin-bottom: 0;
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+}
+.dec-actions {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+  z-index: 0;
+}
+.dec-act {
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 0 14px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.dec-act.del {
+  background: #c62f22;
+  border-color: #c62f22;
+  color: #fff;
+}
+.dec-editbox { margin-top: 10px; }
+.dec-editbox textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.archived-card { opacity: 0.78; }
 /* Concept review box on clip cards: video idea plus the full copy. */
 .copy-box {
   margin-top: 10px;
