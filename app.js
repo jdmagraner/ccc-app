@@ -24,6 +24,14 @@ const supa = configured
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
+// Theme: dark by default; the More tab switch persists the choice.
+try {
+  const savedTheme = localStorage.getItem("ccc-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+} catch (e) { /* private mode */ }
+
 let session = null;
 let profile = null;
 let currentTab = "home";
@@ -337,9 +345,9 @@ document.addEventListener("click", async (e) => {
 // Notion, Drive, and the social channels. Clips live on the Clips tab.
 // ---------------------------------------------------------------------------
 const QUICK_LINKS = [
-  { name: "Notion", icon: "https://cdn.simpleicons.org/notion", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d" },
+  { name: "Notion", icon: "https://cdn.simpleicons.org/notion", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d", mono: true },
   { name: "Drive", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
-  { name: "TikTok", icon: "https://cdn.simpleicons.org/tiktok", url: "https://www.tiktok.com/@cross.company.crew" },
+  { name: "TikTok", icon: "https://cdn.simpleicons.org/tiktok", url: "https://www.tiktok.com/@cross.company.crew", mono: true },
   { name: "YouTube", icon: "https://cdn.simpleicons.org/youtube", url: "https://www.youtube.com/@CrossCompanyCrew" },
   { name: "Instagram", icon: "https://cdn.simpleicons.org/instagram", url: "https://www.instagram.com/cross.company.crew" },
   { name: "Facebook", icon: "https://cdn.simpleicons.org/facebook", url: "https://www.facebook.com/profile.php?id=61579420326626" },
@@ -350,7 +358,7 @@ const QUICK_LINKS = [
 const STREAM_LINKS = [
   { name: "Spotify", icon: "https://cdn.simpleicons.org/spotify", url: "https://open.spotify.com/artist/0j6sH1kk0VgjHu6xrCn674" },
   { name: "Apple Music", icon: "https://cdn.simpleicons.org/applemusic", url: "https://music.apple.com/us/album/all-in/1876548300" },
-  { name: "Amazon Music", icon: "https://cdn.simpleicons.org/amazonmusic", url: "https://music.amazon.com/albums/B0GMP7SRZR" },
+  { name: "Amazon Music", icon: "https://cdn.simpleicons.org/amazon", url: "https://music.amazon.com/albums/B0GMP7SRZR" },
   { name: "YT Music", icon: "https://cdn.simpleicons.org/youtubemusic", url: "https://music.youtube.com/playlist?list=OLAK5uy_l9dCIiT7ze9anjks1ZFtPmdkSsB6TZA3k" },
 ];
 
@@ -371,7 +379,7 @@ async function renderHome() {
     <div class="tiles">
       ${QUICK_LINKS.map((l) => `
         <a class="tile" href="${l.url}" target="_blank" rel="noopener">
-          <img class="tile-icon" src="${l.icon}" alt="" loading="lazy">
+          <img class="tile-icon${l.mono ? " mono" : ""}" src="${l.icon}" alt="" loading="lazy">
           <span class="tile-name">${esc(l.name)}</span>
         </a>`).join("")}
     </div>
@@ -379,7 +387,7 @@ async function renderHome() {
     <div class="tiles">
       ${STREAM_LINKS.map((l) => `
         <a class="tile" href="${l.url}" target="_blank" rel="noopener">
-          <img class="tile-icon" src="${l.icon}" alt="" loading="lazy">
+          <img class="tile-icon${l.mono ? " mono" : ""}" src="${l.icon}" alt="" loading="lazy">
           <span class="tile-name">${esc(l.name)}</span>
         </a>`).join("")}
     </div>`;
@@ -695,8 +703,15 @@ async function renderMore() {
       <h3>Signed in as ${esc(profile?.display_name || session.user.email)}</h3>
       <div class="muted">${esc(session.user.email)} · ${esc(profile?.role || "member")}</div>
       <div class="row" style="margin-top:10px">
-        <button class="ghost" id="theme-btn">Switch light / dark</button>
         <button class="ghost" id="signout-btn">Sign out</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Appearance</h3>
+      <div class="muted">Dark is the studio at night. Light is the same room in daylight.</div>
+      <div class="theme-switch">
+        <button data-theme-set="dark" class="${document.documentElement.dataset.theme === "dark" ? "active" : ""}">Dark</button>
+        <button data-theme-set="light" class="${document.documentElement.dataset.theme === "light" ? "active" : ""}">Light</button>
       </div>
     </div>
     <div class="card">
@@ -710,9 +725,13 @@ async function renderMore() {
       <p id="setpw-status" class="muted" role="status"></p>
     </div>
     `;
-  $("#theme-btn").addEventListener("click", () => {
-    const html = document.documentElement;
-    html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
+  view().querySelectorAll("[data-theme-set]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const t = b.dataset.themeSet;
+      document.documentElement.dataset.theme = t;
+      try { localStorage.setItem("ccc-theme", t); } catch (e) { /* private mode */ }
+      renderMore();
+    });
   });
   $("#signout-btn").addEventListener("click", signOut);
   $("#setpw-form").addEventListener("submit", async (e) => {
