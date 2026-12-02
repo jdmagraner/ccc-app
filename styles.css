@@ -308,6 +308,11 @@ textarea, input[type="text"], input[type="password"] {
 .pill-requested { background: #b97a0e; }
 .pill-building { background: #2f6fd0; }
 .pill-queued { background: #71808e; }
+.status-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.stage { font-size: 10.5px; line-height: 1.25; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+.stage-done { background: var(--accent); color: var(--accent-ink); opacity: 0.75; }
+.stage-now { background: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: 0 0 0 2px var(--border-strong); }
+.stage-ahead { background: var(--surface-muted); color: var(--muted); }
 .pill-ready { background: #2e9e4f; }
 .pill-approved, .pill-posted { background: #1c6b34; }
 .pill-missed, .pill-declined { background: #c0392b; }

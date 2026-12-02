@@ -346,6 +346,35 @@ function displayPill(clip, slot) {
   return statusPill(clip.status);
 }
 
+// Status bar (David, Dec 1): instead of one status word, the card shows
+// every stage of the pipeline as a pill in a row. The current stage and
+// everything before it are lit in full color; the stages still ahead
+// are dimmed but readable, so the next step is always visible.
+const STAGES = ["Concept requested", "Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"];
+
+function stageIndex(clip, slot) {
+  if (!clip) return -1;
+  const cs = conceptState(clip);
+  switch (clip.status) {
+    case "posted": return 6;
+    case "approved": return 4;
+    case "ready": return 3;
+    case "declined": return clip._conceptVerb === "concept_decline" ? 1 : 3;
+    case "building": {
+      if (cs) return clip._conceptVerb === "concept_approve" ? 2 : 1;
+      const t = slot && slot.scheduled_at ? new Date(slot.scheduled_at).getTime() : 0;
+      return t && t > Date.now() ? 0 : 2;
+    }
+    default: return 0; // requested
+  }
+}
+
+function statusBar(clip, slot) {
+  const idx = stageIndex(clip, slot);
+  return `<div class="status-bar">${STAGES.map((label, i) =>
+    `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`).join("")}</div>`;
+}
+
 // One clips query per render, keyed by slot_id (newest clip per slot),
 // with signed preview URLs resolved for clips that have a file.
 async function clipsBySlot(slots) {
@@ -444,8 +473,8 @@ function slotCard(s, clip) {
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
       </div>
-      <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${clip ? displayPill(clip, s) : statusPill(s.status)}</div>
-      ${clip ? `<div class="muted" style="margin-top:6px">Clip: ${displayPill(clip, s)}</div>` : ""}
+      <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
+      ${clip ? statusBar(clip, s) : ""}
       ${clip ? conceptSection(clip) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
       ${clip?._downloadUrl ? `
@@ -608,7 +637,7 @@ async function clipCard(c) {
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
   }
   let slotRow = null;
-  if (c.status === "building" && !conceptState(c) && c.slot_id) {
+  if (c.slot_id) {
     const { data: srow } = await supa
       .from("slots").select("scheduled_at, status").eq("id", c.slot_id).maybeSingle();
     slotRow = srow || null;
@@ -630,7 +659,8 @@ async function clipCard(c) {
       <div class="row between">
         <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
       </div>
-      <div class="muted">${esc(c.songs?.title || "")} · ${displayPill(c, slotRow)}</div>
+      <div class="muted">${esc(c.songs?.title || "")}</div>
+      ${statusBar(c, slotRow)}
       ${conceptSection(c)}
       ${video}
       ${c.status === "ready" ? `
