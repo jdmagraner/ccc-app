@@ -1134,7 +1134,7 @@ async function renderChat() {
   // Resolve each message's card reference into a real label (what the card
   // actually is) so the chip in the thread says what it points at.
   const refLabels = {};
-  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions" };
+  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates" };
   const idsByType = {};
   (msgs || []).forEach((m) => {
     if (m.card_type && m.card_id) {
@@ -1156,6 +1156,13 @@ async function renderChat() {
   if (idsByType.decision) {
     const { data } = await supa.from("decisions").select("id, title").in("id", [...idsByType.decision]);
     (data || []).forEach((d) => { refLabels[d.id] = d.title; });
+  }
+  if (idsByType.update) {
+    // App Updates are a static list in this file, not a table.
+    idsByType.update.forEach((id) => {
+      const u = APP_UPDATES.find((x) => x.id === id);
+      if (u) refLabels[id] = `Update: ${u.title}`;
+    });
   }
 
   const msgsById = {};
@@ -1440,21 +1447,23 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
-  { date: "Dec 2, 2026", title: "System theme, redesigned",
+  { id: "2026-12-02-talk-bubbles", title: "Talk about any update", date: "Dec 2, 2026",
+    body: "Every App Update card now carries the talk bubble, like the clip and decision cards, so either brother can pull an update straight into Brother Talk and discuss it. Archived decision cards have the bubble too." },
+  { id: "2026-12-02-system-theme", title: "System theme, redesigned", date: "Dec 2, 2026",
     body: "The light theme is now a clean modern design with the studio photo removed, solid white cards on a soft backdrop. The theme switch in More > Appearance now reads CCC and System." },
-  { date: "Dec 2, 2026", title: "Copy buttons on clip cards",
+  { id: "2026-12-02-copy-buttons", title: "Copy buttons on clip cards", date: "Dec 2, 2026",
     body: "Every clip card now has Copy caption and Copy pinned comment next to Download clip, so a caption can be pasted straight into TikTok Studio when scheduling a post by hand." },
-  { date: "Dec 2, 2026", title: "Notifications are ready",
+  { id: "2026-12-02-notifications", title: "Notifications are ready", date: "Dec 2, 2026",
     body: "The last piece behind the Notifications switch in More > Settings is in place. Flip it on and your phone buzzes when the other brother posts in Brother Talk, or when a card needs your approval." },
-  { date: "Dec 1, 2026", title: "Status bar on every card",
+  { id: "2026-12-01-status-bar", title: "Status bar on every card", date: "Dec 1, 2026",
     body: "Cards now show the whole journey: Concept requested, Concept review, Building, Clip review, Approved, Scheduled, Posted. Finished steps stay lit, so you can see where a post is and what comes next at a glance." },
-  { date: "Dec 1, 2026", title: "Concepts before clips",
+  { id: "2026-12-01-concepts", title: "Concepts before clips", date: "Dec 1, 2026",
     body: "Every post now starts as a concept on its card, the video idea plus the full caption, hashtags, and pinned comment, for one approval before anything gets built. The finished clip comes back to the same card for a final approval." },
-  { date: "Dec 1, 2026", title: "Decision cards got verdicts",
+  { id: "2026-12-01-decision-verdicts", title: "Decision cards got verdicts", date: "Dec 1, 2026",
     body: "Decision cards now carry Yes, Nope, and Edit buttons, so the actual call is recorded, not just that someone decided. Swipe a card left to archive or delete it; archived decisions live under More." },
-  { date: "Dec 1, 2026", title: "Password sign-in",
+  { id: "2026-12-01-password-signin", title: "Password sign-in", date: "Dec 1, 2026",
     body: "Sign-in now leads with email and password. Set yours once under More > Your password and skip the email link; the link stays as a backup, with a forgot-password reset." },
-  { date: "Dec 1, 2026", title: "The app opens its doors",
+  { id: "2026-12-01-launch", title: "The app opens its doors", date: "Dec 1, 2026",
     body: "First version of the CCC app: Home with live numbers, Clips, Calendar, Decisions, Brother Talk, and More, wrapped in the studio look with dark and light themes. Tag a message @decision in Brother Talk and it becomes a decision card." },
 ];
 
@@ -1462,7 +1471,10 @@ function renderUpdates() {
   view().innerHTML = `<h2 class="section-title">App Updates</h2>` +
     APP_UPDATES.map((u) => `
       <div class="card">
-        <div class="muted">${esc(u.date)}</div>
+        <div class="row between">
+          <div class="muted">${esc(u.date)}</div>
+          ${talkButton("update", u.id, u.title)}
+        </div>
         <h3>${esc(u.title)}</h3>
         <div>${esc(u.body)}</div>
       </div>`).join("");
@@ -1482,7 +1494,9 @@ async function renderArchived() {
   $("#arch-list").innerHTML = archived && archived.length
     ? archived.map((d) => `
       <div class="card archived-card">
-        <h3>${esc(d.title)}</h3>
+        <div class="row between">
+          <h3>${esc(d.title)}</h3>${talkButton("decision", d.id, d.title)}
+        </div>
         ${d.body ? `<div>${esc(d.body).replace(/\n/g, "<br>")}</div>` : ""}
         <div class="row" style="margin-top:8px">
           <button class="ghost" data-arch-restore="${d.id}">Restore</button>
