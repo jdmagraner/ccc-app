@@ -36,6 +36,7 @@ let session = null;
 let profile = null;
 let currentTab = "home";
 let pendingCardRef = null; // { card_type, card_id, label } set by a talk button
+let pendingReply = null; // { id, name, snippet } set by a message's Reply action
 
 const $ = (sel) => document.querySelector(sel);
 const view = () => $("#view");
@@ -245,7 +246,19 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   const [card_type, card_id, label] = t.dataset.talk.split("|");
   pendingCardRef = { card_type, card_id, label };
+  pendingReply = null;
   renderTab("chat");
+});
+
+// A quoted original inside a reply scrolls to that message and flashes it.
+document.addEventListener("click", (e) => {
+  const q = e.target.closest("[data-quotejump]");
+  if (!q) return;
+  const target = document.getElementById("msg-" + q.dataset.quotejump);
+  if (!target) return;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.classList.add("flash");
+  setTimeout(() => target.classList.remove("flash"), 1200);
 });
 
 // A reference chip in Brother Talk jumps to the tab that holds the card.
@@ -747,6 +760,7 @@ async function renderChat() {
   view().innerHTML = `
     <h2 class="section-title">Brother Talk</h2>
     <div id="ref-chip"></div>
+    <div id="reply-chip"></div>
     <div id="msg-list"></div>
     <form id="msg-form" class="row">
       <textarea id="msg-body" rows="2" placeholder="Message…"></textarea>
@@ -760,6 +774,15 @@ async function renderChat() {
         <button class="ghost small" id="ref-clear" type="button">Remove</button>
       </div>`;
     $("#ref-clear").addEventListener("click", () => { pendingCardRef = null; renderChat(); });
+  }
+
+  if (pendingReply) {
+    $("#reply-chip").innerHTML = `
+      <div class="card row between">
+        <span>Replying to <strong>${esc(pendingReply.name)}</strong>: ${esc(pendingReply.snippet)}</span>
+        <button class="ghost small" id="reply-clear" type="button">Remove</button>
+      </div>`;
+    $("#reply-clear").addEventListener("click", () => { pendingReply = null; renderChat(); });
   }
 
   const { data: msgs } = await supa
@@ -795,17 +818,88 @@ async function renderChat() {
     (data || []).forEach((d) => { refLabels[d.id] = d.title; });
   }
 
+  const msgsById = {};
+  (msgs || []).forEach((x) => { msgsById[x.id] = x; });
+
   $("#msg-list").innerHTML = msgs && msgs.length
-    ? msgs.map((m) => `
-      <div class="msg ${m.sender_id === session.user.id ? "mine" : "theirs"}">
-        <strong>${esc(m.profiles?.display_name || "…")}</strong>
-        <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
-        <div>${esc(m.body)}</div>
-        ${m.card_type ? (refLabels[m.card_id]
-          ? `<button class="ref" type="button" data-refjump="${refTabs[m.card_type] || "home"}">Re: ${esc(refLabels[m.card_id])}</button>`
-          : `<span class="ref">Re: ${esc(m.card_type)}</span>`) : ""}
-      </div>`).join("")
+    ? msgs.map((m) => {
+      const mine = m.sender_id === session.user.id;
+      const quoted = m.card_type === "message" && m.card_id ? msgsById[m.card_id] : null;
+      return `
+      <div class="msg-row ${mine ? "mine" : "theirs"}">
+        <div class="msg-actions">
+          <button class="msg-act reply" type="button" data-act-reply="${m.id}">Reply</button>
+          ${mine ? `<button class="msg-act del" type="button" data-act-del="${m.id}">Delete</button>` : ""}
+        </div>
+        <div class="msg ${mine ? "mine" : "theirs"}" id="msg-${m.id}" data-swipe="${m.id}">
+          <strong>${esc(m.profiles?.display_name || "…")}</strong>
+          <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
+          ${m.card_type === "message" ? (quoted
+            ? `<button class="quote" type="button" data-quotejump="${quoted.id}"><strong>${esc(quoted.profiles?.display_name || "…")}</strong> · ${esc(quoted.body.slice(0, 80))}</button>`
+            : `<div class="quote">Original message deleted</div>`) : ""}
+          <div>${esc(m.body)}</div>
+          ${m.card_type && m.card_type !== "message" ? (refLabels[m.card_id]
+            ? `<button class="ref" type="button" data-refjump="${refTabs[m.card_type] || "home"}">Re: ${esc(refLabels[m.card_id])}</button>`
+            : `<span class="ref">Re: ${esc(m.card_type)}</span>`) : ""}
+        </div>
+      </div>`;
+    }).join("")
     : `<div class="empty">No messages yet. Say hello.</div>`;
+
+  // Swipe a message left to reveal its actions (Reply on every message,
+  // Delete on your own), like a regular chat app. Works with a mouse drag
+  // too. Tapping the revealed button does the action; nothing fires from
+  // the swipe alone, so the two options never get confused.
+  const closeSwipe = (el) => { el.style.transition = "transform 0.18s ease"; el.style.transform = ""; };
+  const deleteMessage = async (id) => {
+    if (!confirm("Delete this message?")) return;
+    await supa.from("messages").delete().eq("id", id);
+    renderChat();
+  };
+  document.querySelectorAll("#msg-list [data-act-del]").forEach((b) =>
+    b.addEventListener("click", () => deleteMessage(b.dataset.actDel)));
+  document.querySelectorAll("#msg-list [data-act-reply]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const target = msgsById[b.dataset.actReply];
+      if (!target) return;
+      pendingReply = {
+        id: target.id,
+        name: target.profiles?.display_name || "…",
+        snippet: target.body.slice(0, 80),
+      };
+      pendingCardRef = null;
+      renderChat();
+      $("#msg-body")?.focus();
+    }));
+  document.querySelectorAll("#msg-list [data-swipe]").forEach((el) => {
+    const tray = el.parentElement.querySelector(".msg-actions");
+    const width = tray ? tray.offsetWidth : 0;
+    let startX = 0, startY = 0, dx = 0, active = false, decided = false, wasOpen = false;
+    el.addEventListener("pointerdown", (e) => {
+      startX = e.clientX; startY = e.clientY; dx = 0; active = true; decided = false;
+      wasOpen = el.style.transform.startsWith("translateX(-");
+      el.style.transition = "none";
+      document.querySelectorAll("#msg-list [data-swipe]").forEach((o) => { if (o !== el) closeSwipe(o); });
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!active) return;
+      const mx = e.clientX - startX, my = e.clientY - startY;
+      if (!decided && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { active = false; closeSwipe(el); return; }
+      if (Math.abs(mx) > 6) decided = true;
+      if (!decided) return;
+      dx = Math.min(0, Math.max(-width, mx));
+      el.style.transform = `translateX(${dx}px)`;
+    });
+    const end = () => {
+      if (!active) return;
+      active = false;
+      el.style.transition = "transform 0.18s ease";
+      if (wasOpen && dx === 0) { el.style.transform = ""; return; }
+      el.style.transform = dx < -40 ? `translateX(${-width}px)` : "";
+    };
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+  });
 
   $("#msg-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -814,10 +908,11 @@ async function renderChat() {
     await supa.from("messages").insert({
       sender_id: session.user.id,
       body,
-      card_type: pendingCardRef?.card_type ?? null,
-      card_id: pendingCardRef?.card_id ?? null,
+      card_type: pendingReply ? "message" : (pendingCardRef?.card_type ?? null),
+      card_id: pendingReply ? pendingReply.id : (pendingCardRef?.card_id ?? null),
     });
     pendingCardRef = null;
+    pendingReply = null;
     renderChat();
   });
 }

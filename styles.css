@@ -403,6 +403,62 @@ button.ref {
   cursor: pointer;
   text-align: left;
 }
+/* Swipe-left message actions: a tray behind the bubble with Reply on
+   every message and Delete on your own. */
+.msg-row {
+  position: relative;
+  display: flex;
+  margin-bottom: 8px;
+}
+.msg-row.mine { justify-content: flex-end; }
+.msg-row.theirs { justify-content: flex-start; }
+.msg-row .msg {
+  margin-bottom: 0;
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+}
+.msg-actions {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+  z-index: 0;
+}
+.msg-act {
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 0 14px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.msg-act.del {
+  background: #c62f22;
+  border-color: #c62f22;
+  color: #fff;
+}
+.msg .quote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--surface-muted);
+  border: none;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin: 6px 0;
+  font-size: 0.82rem;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+div.quote { cursor: default; }
+.msg.flash { outline: 2px solid var(--accent); }
 .talk-btn svg {
   width: 16px;
   height: 16px;
