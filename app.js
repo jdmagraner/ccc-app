@@ -246,8 +246,8 @@ document.querySelectorAll(".dock-btn").forEach((btn) => {
 });
 
 function renderTab(tab) {
-  // Directional slide so a tab change (dock tap or swipe) feels like the
-  // screen is carried over, Apple style. Re-renders of the same tab and
+  // Directional slide so a dock tap feels like the screen is carried
+  // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
   const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
   const norm = (t) => (t === "analytics" || t === "plan" ? "more" : t);
@@ -274,31 +274,10 @@ function renderTab(tab) {
   }
 }
 
-// Swipe left or right anywhere on a tab to move to the neighboring dock
-// tab, TikTok style: left goes to the next tab, right goes back. Gestures
-// that start inside a horizontal day scroller, on a chat message (which
-// has its own swipe), or on a form field are left alone.
-const TAB_ORDER = ["home", "clips", "calendar", "decisions", "chat", "more"];
-let tabSwipeStart = null;
-document.addEventListener("touchstart", (e) => {
-  if (!session || e.touches.length !== 1) { tabSwipeStart = null; return; }
-  if (e.target.closest(".swipe, [data-swipe], input, textarea, select")) { tabSwipeStart = null; return; }
-  const t = e.touches[0];
-  tabSwipeStart = { x: t.clientX, y: t.clientY };
-}, { passive: true });
-document.addEventListener("touchend", (e) => {
-  if (!tabSwipeStart) return;
-  const t = e.changedTouches[0];
-  const dx = t.clientX - tabSwipeStart.x;
-  const dy = t.clientY - tabSwipeStart.y;
-  tabSwipeStart = null;
-  if (Math.abs(dx) < 72 || Math.abs(dy) > 42) return;
-  const idx = TAB_ORDER.indexOf(currentTab === "analytics" || currentTab === "plan" ? "more" : currentTab);
-  if (idx < 0) return;
-  const next = idx + (dx < 0 ? 1 : -1);
-  if (next < 0 || next >= TAB_ORDER.length) return;
-  renderTab(TAB_ORDER[next]);
-}, { passive: true });
+// Tab-to-tab swiping was removed (David, Dec 1): it kept hijacking the
+// swipe on cards and chat messages, flipping the tab the moment a card
+// swipe completed. Tabs change by tapping the dock; the directional
+// slide animation in renderTab still runs on those taps.
 
 // Every card gets a talk button: it attaches that card to the next
 // Brother Talk message and jumps to the Chat tab.
