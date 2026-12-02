@@ -612,6 +612,9 @@ div.quote { cursor: default; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+.tiles.n3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .tile {
   display: flex;
   flex-direction: column;

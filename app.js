@@ -572,7 +572,6 @@ document.addEventListener("click", async (e) => {
 const QUICK_LINKS = [
   { name: "Notion", icon: "https://cdn.simpleicons.org/notion", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d", mono: true },
   { name: "CCC Drive", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
-  { name: "Clips Inbox", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/1ZqJPhck63BndvOZawGeVCqlzIzS4WTqj" },
   { name: "Website", icon: "https://cdn.simpleicons.org/googlechrome", url: "https://crosscompanycrew.com" },
 ];
 
@@ -585,7 +584,7 @@ const SOCIAL_LINKS = [
 
 function linkTiles(links) {
   return `
-    <div class="tiles">
+    <div class="tiles n${links.length}">
       ${links.map((l) => `
         <a class="tile" href="${l.url}" target="_blank" rel="noopener">
           <img class="tile-icon${l.mono ? " mono" : ""}" src="${l.icon}" alt="" loading="lazy">
