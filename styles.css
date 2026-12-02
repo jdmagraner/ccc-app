@@ -234,6 +234,13 @@ html[data-theme="dark"] .dock-btn.active { filter: drop-shadow(0 0 9px rgba(227,
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .row.between { justify-content: space-between; }
+/* Card headers: the title takes the flexible space and wraps onto
+   more lines; the control on the right (the talk bubble, a status
+   pill) stays pinned to the top right and never drops to its own
+   line under a long title (David, Dec 2, 2026). */
+.row.between { flex-wrap: nowrap; align-items: flex-start; }
+.row.between > h3, .row.between > strong { flex: 1 1 auto; min-width: 0; }
+.talk-btn { flex: 0 0 auto; }
 
 button.primary {
   appearance: none;

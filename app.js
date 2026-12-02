@@ -1449,6 +1449,8 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
+  { id: "2026-12-02-talk-bubble-corner", title: "Talk bubble stays in its corner", date: "Dec 2, 2026",
+    body: "On cards with long titles, the talk bubble no longer drops to its own line. Titles now wrap and leave the top right corner to the bubble, where it stays." },
   { id: "2026-12-02-archive-fix", title: "Fixed: archiving decisions", date: "Dec 2, 2026",
     body: "Archiving a decision card was not saving on the back end, so the card stayed on the board. That is fixed now, and the app will say so plainly if a save ever fails instead of failing quietly." },
   { id: "2026-12-02-screen-name", title: "Set your screen name", date: "Dec 2, 2026",
