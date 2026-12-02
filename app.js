@@ -427,7 +427,8 @@ async function renderHome() {
     : `<div class="empty">All clear. Nothing needs you right now.</div>`;
 
   const { data: nums } = await supa.from("live_numbers").select("*");
-  const platforms = [...new Set((nums || []).map((n) => n.platform))];
+  const platforms = [...new Set((nums || []).map((n) => n.platform))]
+    .filter((p) => ["TikTok", "YouTube", "Instagram", "Facebook"].includes(p));
   $("#home-numbers").innerHTML = platforms.length
     ? platforms.map((p) => `
       <div class="card number-card">
@@ -508,9 +509,8 @@ async function renderAnalytics() {
   const totalEngagement = sumMetric(["Likes", "Comments", "Shares", "Saves"]);
   const platformOrder = ["TikTok", "YouTube", "Instagram", "Facebook"];
   const platforms = platformOrder.filter((p) => byPlatform[p]);
-  Object.keys(byPlatform).forEach((p) => {
-    if (!platforms.includes(p)) platforms.push(p);
-  });
+  const POST_METRIC_ORDER = ["Views", "Engaged views", "Watch time (s)", "Avg view duration (s)", "Avg % viewed", "Watched full %", "Stayed %", "Likes", "Comments", "Shares", "Saves", "New followers", "Subscribers gained"];
+  const postKeys = Object.keys(byPlatform).filter((p) => p.startsWith("Post · "));
   view().innerHTML = `
     <h2 class="section-title">Analytics</h2>
     <div class="card">
@@ -540,6 +540,27 @@ async function renderAnalytics() {
         </div>`;
       })
       .join("")}
+    <h2 class="section-title">Latest posts</h2>
+    ${postKeys.length
+      ? postKeys
+          .map((key) => {
+            const metrics = byPlatform[key];
+            const rows = Object.keys(metrics).sort(
+              (a, b) =>
+                (POST_METRIC_ORDER.indexOf(a) === -1 ? 99 : POST_METRIC_ORDER.indexOf(a)) -
+                (POST_METRIC_ORDER.indexOf(b) === -1 ? 99 : POST_METRIC_ORDER.indexOf(b))
+            );
+            return `<div class="card">
+              <h3>${esc(key.slice(5))}</h3>
+              ${rows
+                .map(
+                  (m) => `<div class="metric-row"><span>${esc(m)}</span><span class="value">${Number(metrics[m]).toLocaleString()}</span></div>`
+                )
+                .join("")}
+            </div>`;
+          })
+          .join("")
+      : `<div class="empty">Per-post numbers land with tonight's 9 PM check.</div>`}
     <p class="muted">Numbers refresh twice a day, at 9 AM and 9 PM, from the daily analytics checks. Facebook Likes are the reactions across the Page's posts.</p>
     `;
 }
