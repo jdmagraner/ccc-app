@@ -568,45 +568,19 @@ html[data-theme="light"] .linklike { color: var(--accent); }
 #setpw-form input { width: 100%; }
 
 /* ---------- Home hero: the brand banner (tap to refresh) ---------- */
-.hero {
-  position: relative;
-  cursor: pointer;
+/* Home opens clean: just the round logo, centered. Tapping it refreshes
+   the app (the home-screen version has no pull-to-refresh). */
+.home-logo-wrap {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 18px 16px;
-  margin-bottom: 14px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  color: var(--hero-text);
-  background: var(--hero-bg);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  justify-content: center;
+  padding: 10px 0 16px;
 }
-.hero-logo {
-  width: 74px; height: 74px;
+.home-logo {
+  width: 96px; height: 96px;
   border-radius: 50%;
   object-fit: cover;
-  flex: 0 0 auto;
-  box-shadow: 0 0 0 1px var(--border-strong), 0 6px 20px rgba(0, 0, 0, 0.4);
-}
-.hero-title { font-weight: 800; font-size: 1.22rem; letter-spacing: -0.01em; }
-.hero .brand-accent { color: var(--hero-accent); }
-.hero-tag {
-  margin-top: 3px;
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-.refresh-hint {
-  position: absolute;
-  right: 14px;
-  bottom: 10px;
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  opacity: 0.7;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px var(--border-strong), 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
 /* ---------- Analytics: growth stat grid ---------- */

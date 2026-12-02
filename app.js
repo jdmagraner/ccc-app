@@ -230,10 +230,36 @@ function renderTab(tab) {
   if (renderPromise && renderPromise.catch) {
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
-        <div class="empty">That page hit a snag while loading. Head back to Home, tap the banner to refresh, and try again.</div>`;
+        <div class="empty">That page hit a snag while loading. Head back to Home, tap the logo to refresh, and try again.</div>`;
     });
   }
 }
+
+// Swipe left or right anywhere on a tab to move to the neighboring dock
+// tab, TikTok style: left goes to the next tab, right goes back. Gestures
+// that start inside a horizontal day scroller, on a chat message (which
+// has its own swipe), or on a form field are left alone.
+const TAB_ORDER = ["home", "clips", "calendar", "decisions", "chat", "more"];
+let tabSwipeStart = null;
+document.addEventListener("touchstart", (e) => {
+  if (!session || e.touches.length !== 1) { tabSwipeStart = null; return; }
+  if (e.target.closest(".swipe, [data-swipe], input, textarea, select")) { tabSwipeStart = null; return; }
+  const t = e.touches[0];
+  tabSwipeStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (!tabSwipeStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - tabSwipeStart.x;
+  const dy = t.clientY - tabSwipeStart.y;
+  tabSwipeStart = null;
+  if (Math.abs(dx) < 72 || Math.abs(dy) > 42) return;
+  const idx = TAB_ORDER.indexOf(currentTab === "analytics" ? "more" : currentTab);
+  if (idx < 0) return;
+  const next = idx + (dx < 0 ? 1 : -1);
+  if (next < 0 || next >= TAB_ORDER.length) return;
+  renderTab(TAB_ORDER[next]);
+}, { passive: true });
 
 // Every card gets a talk button: it attaches that card to the next
 // Brother Talk message and jumps to the Chat tab.
@@ -393,13 +419,8 @@ const STREAM_LINKS = [
 
 async function renderHome() {
   view().innerHTML = `
-    <div class="hero" id="hero-refresh" title="Tap to refresh">
-      <img class="hero-logo" src="logo-round.jpg" alt="Cross Company Crew logo">
-      <div class="hero-text">
-        <div class="hero-title">Cross Company <span class="brand-accent">Crew</span></div>
-        <div class="hero-tag">Hip-hop first, every sound in faith</div>
-      </div>
-      <span class="refresh-hint">Tap to refresh</span>
+    <div class="home-logo-wrap">
+      <img class="home-logo" id="hero-refresh" src="logo-round.jpg" alt="Cross Company Crew logo" title="Tap to refresh">
     </div>
     <div id="home-alerts"></div>
     <h2 class="section-title">Numbers</h2>
