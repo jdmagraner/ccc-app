@@ -224,7 +224,8 @@ function renderTab(tab) {
     b.classList.toggle("active", b.dataset.tab === tab)
   );
   ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
-     decisions: renderDecisions, chat: renderChat, more: renderMore })[tab]();
+     decisions: renderDecisions, chat: renderChat, more: renderMore,
+     analytics: renderAnalytics })[tab]();
 }
 
 // Every card gets a talk button: it attaches that card to the next
@@ -472,6 +473,70 @@ async function clipCard(c) {
     </div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Analytics (reached from More): the detailed growth view. Home keeps the
+// headline numbers; here every stored metric shows, plus cross-platform
+// totals computed from the same live_numbers rows the daily runs write.
+// ---------------------------------------------------------------------------
+async function renderAnalytics() {
+  view().innerHTML = `<h2 class="section-title">Analytics</h2>
+    <div class="empty">Loading the numbers...</div>`;
+  const { data: numbers } = await sb
+    .from("live_numbers")
+    .select("*")
+    .order("platform")
+    .order("metric");
+  const byPlatform = {};
+  (numbers || []).forEach((n) => {
+    (byPlatform[n.platform] = byPlatform[n.platform] || {})[n.metric] = n.value;
+  });
+  const sumMetric = (names) =>
+    Object.values(byPlatform).reduce(
+      (total, metrics) =>
+        total + names.reduce((s, name) => s + (Number(metrics[name]) || 0), 0),
+      0
+    );
+  const totalViews = sumMetric(["Views"]);
+  const totalAudience = sumMetric(["Followers", "Subscribers"]);
+  const totalEngagement = sumMetric(["Likes", "Comments", "Shares", "Saves"]);
+  const platformOrder = ["TikTok", "YouTube", "Instagram", "Facebook"];
+  const platforms = platformOrder.filter((p) => byPlatform[p]);
+  Object.keys(byPlatform).forEach((p) => {
+    if (!platforms.includes(p)) platforms.push(p);
+  });
+  view().innerHTML = `
+    <h2 class="section-title">Analytics</h2>
+    <div class="card">
+      <h3>Growth at a glance</h3>
+      <div class="stat-grid">
+        <div><div class="stat-value">${totalViews.toLocaleString()}</div><div class="stat-label">Total views</div></div>
+        <div><div class="stat-value">${totalAudience.toLocaleString()}</div><div class="stat-label">Audience</div></div>
+        <div><div class="stat-value">${totalEngagement.toLocaleString()}</div><div class="stat-label">Engagement</div></div>
+      </div>
+      <div class="muted" style="margin-top:8px">Audience is followers plus subscribers. Engagement is likes, comments, shares, and saves added together.</div>
+    </div>
+    ${platforms
+      .map((p) => {
+        const metrics = byPlatform[p];
+        const rows = Object.keys(metrics).sort(
+          (a, b) =>
+            (METRIC_ORDER.indexOf(a) === -1 ? 99 : METRIC_ORDER.indexOf(a)) -
+            (METRIC_ORDER.indexOf(b) === -1 ? 99 : METRIC_ORDER.indexOf(b))
+        );
+        return `<div class="card">
+          <h3>${esc(p)}</h3>
+          ${rows
+            .map(
+              (m) => `<div class="metric-row"><span>${esc(m)}</span><span class="value">${Number(metrics[m]).toLocaleString()}</span></div>`
+            )
+            .join("")}
+        </div>`;
+      })
+      .join("")}
+    <p class="muted">Numbers refresh twice a day, at 9 AM and 9 PM, from the daily analytics checks. Facebook Likes are the reactions across the Page's posts.</p>
+    `;
+}
+
 async function renderClips() {
   view().innerHTML = `<h2 class="section-title">Clips</h2>
     <div class="muted" style="margin-bottom:8px">Swipe sideways: today, tomorrow, and the day after.</div>
@@ -705,6 +770,10 @@ async function renderMore() {
       <div class="row" style="margin-top:10px">
         <button class="ghost" id="signout-btn">Sign out</button>
       </div>
+    </div>
+    <div class="alert-row" data-goto="analytics">
+      <span><strong>Analytics</strong><br><span class="muted">The detailed numbers behind Home</span></span>
+      <span class="alert-arrow">›</span>
     </div>
     <div class="card">
       <h3>Appearance</h3>
