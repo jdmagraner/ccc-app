@@ -226,7 +226,7 @@ function renderTab(tab) {
   );
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
-     analytics: renderAnalytics })[tab]();
+     analytics: renderAnalytics, plan: renderPlan })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
@@ -254,7 +254,7 @@ document.addEventListener("touchend", (e) => {
   const dy = t.clientY - tabSwipeStart.y;
   tabSwipeStart = null;
   if (Math.abs(dx) < 72 || Math.abs(dy) > 42) return;
-  const idx = TAB_ORDER.indexOf(currentTab === "analytics" ? "more" : currentTab);
+  const idx = TAB_ORDER.indexOf(currentTab === "analytics" || currentTab === "plan" ? "more" : currentTab);
   if (idx < 0) return;
   const next = idx + (dx < 0 ? 1 : -1);
   if (next < 0 || next >= TAB_ORDER.length) return;
@@ -335,7 +335,69 @@ async function clipsBySlot(slots) {
       if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
     }
   }));
+  const clipIds = Object.values(map).map((c) => c.id);
+  if (clipIds.length) {
+    const { data: acts } = await supa
+      .from("actions")
+      .select("*")
+      .eq("card_type", "clip")
+      .in("card_id", clipIds)
+      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit"])
+      .order("created_at", { ascending: false });
+    for (const a of acts || []) {
+      const c = Object.values(map).find((x) => x.id === a.card_id);
+      if (!c) continue;
+      if (!c._conceptVerb) c._conceptVerb = a.verb;
+      if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+    }
+  }
   return map;
+}
+
+// The concept review (David, Dec 1): before anything is built, the card
+// presents the whole concept in one place, the video idea plus the full
+// copy (hook, caption, hashtags, pinned comment), for one approval.
+// Approving the concept is what triggers the build; the finished clip
+// then comes back on the same card for its own final approval.
+function splitCopy(caption) {
+  const tags = (caption.match(/#[^\s#]+/g) || []).join(" ");
+  const text = caption.replace(/#[^\s#]+/g, "").replace(/\s+/g, " ").trim();
+  const m = text.match(/^[^.!?]+[.!?]?/);
+  const hook = (m ? m[0] : text).trim();
+  const body = text.slice(hook.length).trim();
+  return { hook, body, tags };
+}
+
+function conceptState(c) {
+  if (!c.caption && !c._conceptIdea) return null;
+  switch (c._conceptVerb) {
+    case "concept_approve": return { label: "Concept approved", actionable: false, pill: "pill-approved" };
+    case "concept_decline": return { label: "Concept declined", actionable: false, pill: "pill-declined" };
+    case "concept_edit": return { label: "Concept edited, needs approval", actionable: true, pill: "pill-ready" };
+    default: return { label: "Concept ready for review", actionable: true, pill: "pill-ready" };
+  }
+}
+
+function conceptSection(c) {
+  const state = conceptState(c);
+  if (!state) return "";
+  const parts = c.caption ? splitCopy(c.caption) : null;
+  return `
+    <div class="copy-box">
+      <div class="row between"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
+      ${c._conceptIdea ? `<div class="copy-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
+      ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
+      ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}
+      ${parts && parts.tags ? `<div class="copy-line"><span class="copy-k">Hashtags</span> ${esc(parts.tags)}</div>` : ""}
+      ${c.pinned_comment ? `<div class="copy-line"><span class="copy-k">Pinned comment</span> ${esc(c.pinned_comment)}</div>` : ""}
+      ${state.actionable ? `
+      <div class="row" style="margin-top:8px">
+        <button class="primary small" data-concept-approve="${c.id}">Approve concept</button>
+        <button class="ghost small" data-concept-decline="${c.id}">Decline</button>
+        <button class="ghost small" data-concept-edit="${c.id}">Edit</button>
+      </div>
+      <div id="conceptedit-${c.id}"></div>` : ""}
+    </div>`;
 }
 
 function slotCard(s, clip) {
@@ -349,6 +411,7 @@ function slotCard(s, clip) {
       </div>
       <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${statusPill(s.status)}</div>
       ${clip ? `<div class="muted" style="margin-top:6px">Clip: ${statusPill(clip.status)}</div>` : ""}
+      ${clip ? conceptSection(clip) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
       ${clip?._downloadUrl ? `
         <div class="row" style="margin-top:10px">
@@ -493,6 +556,17 @@ async function renderHome() {
 const CLIP_STAGES = ["requested", "building", "ready", "approved"];
 
 async function clipCard(c) {
+  const { data: acts } = await supa
+    .from("actions")
+    .select("*")
+    .eq("card_type", "clip")
+    .eq("card_id", c.id)
+    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit"])
+    .order("created_at", { ascending: false });
+  for (const a of acts || []) {
+    if (!c._conceptVerb) c._conceptVerb = a.verb;
+    if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+  }
   let video = "";
   if (c.storage_path) {
     const { data } = await supa.storage
@@ -511,6 +585,7 @@ async function clipCard(c) {
         <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
       </div>
       <div class="muted">${esc(c.songs?.title || "")} · ${statusPill(c.status)}</div>
+      ${conceptSection(c)}
       ${video}
       ${c.status === "ready" ? `
         <div class="row" style="margin-top:10px">
@@ -676,6 +751,53 @@ document.addEventListener("click", async (e) => {
     if (!note) return;
     await supa.from("clips").update({ status: "building" }).eq("id", id);
     await logAction("edit", "clip", id, note);
+    renderTab(currentTab);
+  }
+  const conceptApprove = e.target.closest("[data-concept-approve]");
+  if (conceptApprove) {
+    await logAction("concept_approve", "clip", conceptApprove.dataset.conceptApprove, null);
+    renderTab(currentTab);
+  }
+  const conceptDecline = e.target.closest("[data-concept-decline]");
+  if (conceptDecline) {
+    await logAction("concept_decline", "clip", conceptDecline.dataset.conceptDecline, null);
+    renderTab(currentTab);
+  }
+  const conceptEdit = e.target.closest("[data-concept-edit]");
+  if (conceptEdit) {
+    const id = conceptEdit.dataset.conceptEdit;
+    const { data: c } = await supa.from("clips").select("*").eq("id", id).single();
+    if (!c) return;
+    const parts = c.caption ? splitCopy(c.caption) : { hook: "", body: "", tags: "" };
+    $(`#conceptedit-${id}`).innerHTML = `
+      <div style="margin-top:6px">
+        <label class="copy-k">Hook</label>
+        <input id="ce-hook-${id}" type="text" value="${esc(parts.hook)}">
+        <label class="copy-k">Caption</label>
+        <textarea id="ce-body-${id}" rows="3">${esc(parts.body)}</textarea>
+        <label class="copy-k">Hashtags</label>
+        <input id="ce-tags-${id}" type="text" value="${esc(parts.tags)}">
+        <label class="copy-k">Pinned comment</label>
+        <input id="ce-pin-${id}" type="text" value="${esc(c.pinned_comment || "")}">
+        <label class="copy-k">Change the video idea to...</label>
+        <textarea id="ce-note-${id}" rows="2" placeholder="Leave blank if the idea is fine"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" data-concept-save="${id}">Save changes</button>
+        </div>
+      </div>`;
+  }
+  const conceptSave = e.target.closest("[data-concept-save]");
+  if (conceptSave) {
+    const id = conceptSave.dataset.conceptSave;
+    const caption = [
+      $(`#ce-hook-${id}`).value.trim(),
+      $(`#ce-body-${id}`).value.trim(),
+      $(`#ce-tags-${id}`).value.trim(),
+    ].filter(Boolean).join(" ");
+    const pin = $(`#ce-pin-${id}`).value.trim();
+    const note = $(`#ce-note-${id}`).value.trim();
+    await supa.from("clips").update({ caption, pinned_comment: pin || null }).eq("id", id);
+    await logAction("concept_edit", "clip", id, note || "Copy edited in the app.");
     renderTab(currentTab);
   }
 });
@@ -941,6 +1063,46 @@ async function renderChat() {
 // ---------------------------------------------------------------------------
 // More: profile, theme, catalog count, settings, links out
 // ---------------------------------------------------------------------------
+// Weekly Plan (reached from More): the week ahead rendered from the
+// slots themselves, day by day. It is for looking, not approving; David
+// asked to stop reviewing weekly plans, so Muse keeps the plan in the
+// background and approvals happen on the daily cards in Clips.
+async function renderPlan() {
+  view().innerHTML = `<h2 class="section-title">Weekly Plan</h2>
+    <div class="empty">Loading the week...</div>`;
+  const days = Array.from({ length: 7 }, (_, i) => addDaysISO(i));
+  const { data: slots } = await supa
+    .from("slots")
+    .select("*, songs(title, album)")
+    .in("slot_date", days)
+    .order("scheduled_at", { ascending: true });
+  const clipMap = await clipsBySlot(slots || []);
+  const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  view().innerHTML = `
+    <h2 class="section-title">Weekly Plan</h2>
+    <p class="muted" style="margin-bottom:12px">${fmt(days[0])} to ${fmt(days[6])}. What is coming, day by day. Approvals happen on the daily cards in Clips.</p>
+    ${days.map((iso, i) => {
+      const day = (slots || []).filter((s) => s.slot_date === iso);
+      return `
+      <section class="plan-day ${i === 0 ? "plan-today" : ""}">
+        <h3 class="day-head">${esc(dayLabel(iso, i))}</h3>
+        ${day.length ? day.map((s) => {
+          const c = clipMap[s.id];
+          const cs = c ? conceptState(c) : null;
+          return `
+          <div class="plan-row">
+            <span class="plan-time">${esc(s.time_label || "")}</span>
+            <span class="plan-main">
+              <strong>${esc(s.songs?.title || "Slot")}</strong>
+              <span class="muted">${esc(s.songs?.album || "")} · ${esc(s.platform || "")} ${esc(s.slot_type || "")}</span>
+            </span>
+            ${cs && cs.actionable ? `<span class="pill pill-ready">Concept to review</span>` : statusPill(s.status)}
+          </div>`;
+        }).join("") : `<div class="empty">Nothing planned yet.</div>`}
+      </section>`;
+    }).join("")}`;
+}
+
 async function renderMore() {
   view().innerHTML = `
     <h2 class="section-title">More</h2>
@@ -953,6 +1115,10 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="analytics">
       <span><strong>Analytics</strong><br><span class="muted">The detailed numbers behind Home</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
+    <div class="alert-row" data-goto="plan">
+      <span><strong>Weekly Plan</strong><br><span class="muted">The week ahead, day by day</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="card">

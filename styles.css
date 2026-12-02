@@ -459,6 +459,48 @@ button.ref {
 }
 div.quote { cursor: default; }
 .msg.flash { outline: 2px solid var(--accent); }
+/* Concept review box on clip cards: video idea plus the full copy. */
+.copy-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.copy-line { margin-top: 6px; font-size: 0.9rem; }
+.copy-k {
+  display: inline-block;
+  min-width: 92px;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  vertical-align: top;
+}
+.copy-box label.copy-k { display: block; margin-top: 10px; }
+.copy-box input, .copy-box textarea { width: 100%; margin-top: 4px; }
+.pill-declined { background: #8c2b20; }
+/* Weekly Plan view (under More). */
+.plan-day { margin-bottom: 16px; }
+.plan-today .day-head { color: var(--accent); }
+.plan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  margin-bottom: 6px;
+}
+.plan-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  color: var(--muted);
+  min-width: 64px;
+}
+.plan-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.plan-main .muted { font-size: 0.78rem; }
 .talk-btn svg {
   width: 16px;
   height: 16px;
