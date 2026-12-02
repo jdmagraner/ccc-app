@@ -1447,6 +1447,8 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
+  { id: "2026-12-02-app-icon", title: "App icon fills the square", date: "Dec 2, 2026",
+    body: "The home screen icon no longer shows white corners around the round logo. It now uses the full logo art edge to edge, so the whole icon is covered. Remove the old home screen shortcut and add it again to pick up the new icon." },
   { id: "2026-12-02-talk-bubbles", title: "Talk about any update", date: "Dec 2, 2026",
     body: "Every App Update card now carries the talk bubble, like the clip and decision cards, so either brother can pull an update straight into Brother Talk and discuss it. Archived decision cards have the bubble too." },
   { id: "2026-12-02-system-theme", title: "System theme, redesigned", date: "Dec 2, 2026",
