@@ -20,7 +20,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_tda-SDg3tVfXwqyPTzcDGA_YzU51WD1";
 // NEVER go here. TODO at go-live: replace the placeholder with the
 // real generated public key, or the More > Settings toggle will
 // explain that notifications are not switched on yet.
-const VAPID_PUBLIC_KEY = "PASTE_VAPID_PUBLIC_KEY_HERE";
+const VAPID_PUBLIC_KEY = "BGCVAib3WR9aE4Xp32YWRcgHGZ-3UBeVxhE-h2hfpGOcR5ROiLZYaWzGWfAikj-IYCIcHaMpKnkSdAyDJv8t4ds";
 
 const configured =
   !SUPABASE_URL.includes("PASTE_") && !SUPABASE_ANON_KEY.includes("PASTE_");
@@ -323,6 +323,47 @@ async function logAction(verb, card_type, card_id, body) {
 // preview, and the Request clip/story button that starts Muse's loop.
 // ---------------------------------------------------------------------------
 const slotsCache = {}; // slot id -> slot row, for the request handler
+const clipsCache = {}; // clip id -> clip row, for the copy buttons
+
+// Copy buttons (David, Dec 2, 2026): one tap copies the full caption
+// (hashtags included) or the pinned comment, so David can download the
+// clip and paste straight into TikTok Studio when he schedules posts
+// himself.
+function copyRow(c) {
+  if (!c.caption && !c.pinned_comment) return "";
+  return `
+      <div class="row" style="margin-top:10px">
+        ${c.caption ? `<button class="ghost small" data-copy="caption" data-clip="${c.id}">Copy caption</button>` : ""}
+        ${c.pinned_comment ? `<button class="ghost small" data-copy="pin" data-clip="${c.id}">Copy pinned comment</button>` : ""}
+      </div>`;
+}
+
+async function copyText(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (err) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  if (btn) {
+    const old = btn.textContent;
+    btn.textContent = ok ? "Copied" : "Copy failed";
+    setTimeout(() => { btn.textContent = old; }, 1600);
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  const c = clipsCache[b.dataset.clip];
+  if (!c) return;
+  copyText(b.dataset.copy === "pin" ? (c.pinned_comment || "") : (c.caption || ""), b);
+});
 
 function statusPill(status) {
   const s = String(status || "planned");
@@ -466,6 +507,7 @@ function conceptSection(c) {
 
 function slotCard(s, clip) {
   slotsCache[s.id] = s;
+  if (clip) clipsCache[clip.id] = clip;
   const name = s.songs?.title || "Slot";
   return `
     <div class="card">
@@ -481,6 +523,7 @@ function slotCard(s, clip) {
         <div class="row" style="margin-top:10px">
           <a class="btn ghost" href="${clip._downloadUrl}">Download clip</a>
         </div>` : ""}
+      ${clip ? copyRow(clip) : ""}
       ${s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
@@ -625,6 +668,7 @@ async function renderHome() {
 const CLIP_STAGES = ["requested", "building", "ready", "approved"];
 
 async function clipCard(c) {
+  clipsCache[c.id] = c;
   const { data: acts } = await supa
     .from("actions")
     .select("*")
@@ -663,6 +707,7 @@ async function clipCard(c) {
       ${statusBar(c, slotRow)}
       ${conceptSection(c)}
       ${video}
+      ${copyRow(c)}
       ${c.status === "ready" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary" data-approve="${c.id}">Approve</button>
