@@ -223,9 +223,15 @@ function renderTab(tab) {
   document.querySelectorAll(".dock-btn").forEach((b) =>
     b.classList.toggle("active", b.dataset.tab === tab)
   );
-  ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
+  const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
      analytics: renderAnalytics })[tab]();
+  if (renderPromise && renderPromise.catch) {
+    renderPromise.catch(() => {
+      view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
+        <div class="empty">That page hit a snag while loading. Head back to Home, tap the banner to refresh, and try again.</div>`;
+    });
+  }
 }
 
 // Every card gets a talk button: it attaches that card to the next
