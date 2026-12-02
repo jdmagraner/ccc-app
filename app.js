@@ -488,7 +488,7 @@ async function clipCard(c) {
 async function renderAnalytics() {
   view().innerHTML = `<h2 class="section-title">Analytics</h2>
     <div class="empty">Loading the numbers...</div>`;
-  const { data: numbers } = await sb
+  const { data: numbers } = await supa
     .from("live_numbers")
     .select("*")
     .order("platform")
