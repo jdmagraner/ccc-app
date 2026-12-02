@@ -1447,15 +1447,13 @@ async function renderPlan() {
 
 // App Updates (reached from More, under Archived decisions): a plain
 // log of what changed in the app, newest first, so both brothers can
-// see the features as they land (David, Dec 2, 2026). Every deploy
-// that changes the app adds its entry here in the same commit.
+// see the features as they land (David, Dec 2, 2026). Only important
+// changes get an entry: new functionality, fixes that change how
+// something works, anything David or Matthew need to know or do.
+// Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
   { id: "2026-12-02-scheduled-stage", title: "Scheduled shows on the bar", date: "Dec 2, 2026",
     body: "When a post is scheduled, by Muse or by hand in TikTok Studio, its card now moves to the Scheduled step on the status bar instead of sitting at Approved." },
-  { id: "2026-12-02-concept-stacked", title: "Concept box, tidied", date: "Dec 2, 2026",
-    body: "In the Concept box, Hook, Caption, Hashtags, and Pinned comment now stack cleanly: each label on its own line, its copy right underneath, no side gap." },
-  { id: "2026-12-02-talk-bubble-corner", title: "Talk bubble stays in its corner", date: "Dec 2, 2026",
-    body: "On cards with long titles, the talk bubble no longer drops to its own line. Titles now wrap and leave the top right corner to the bubble, where it stays." },
   { id: "2026-12-02-archive-fix", title: "Fixed: archiving decisions", date: "Dec 2, 2026",
     body: "Archiving a decision card was not saving on the back end, so the card stayed on the board. That is fixed now, and the app will say so plainly if a save ever fails instead of failing quietly." },
   { id: "2026-12-02-screen-name", title: "Set your screen name", date: "Dec 2, 2026",
