@@ -356,6 +356,8 @@ const QUICK_LINKS = [
   { name: "Website", icon: "https://cdn.simpleicons.org/googlechrome", url: "https://crosscompanycrew.com" },
 ];
 
+const METRIC_ORDER = ["Views", "Followers", "Subscribers", "Likes", "Comments", "Shares", "Saves"];
+
 const STREAM_LINKS = [
   { name: "Spotify", icon: "https://cdn.simpleicons.org/spotify", url: "https://open.spotify.com/artist/0j6sH1kk0VgjHu6xrCn674" },
   { name: "Apple Music", icon: "https://cdn.simpleicons.org/applemusic", url: "https://music.apple.com/us/album/all-in/1876548300" },
@@ -420,7 +422,6 @@ async function renderHome() {
 
   const { data: nums } = await supa.from("live_numbers").select("*");
   const platforms = [...new Set((nums || []).map((n) => n.platform))];
-  const METRIC_ORDER = ["Views", "Followers", "Subscribers", "Likes", "Comments", "Shares", "Saves"];
   $("#home-numbers").innerHTML = platforms.length
     ? platforms.map((p) => `
       <div class="card number-card">
