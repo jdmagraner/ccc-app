@@ -1447,6 +1447,8 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
+  { id: "2026-12-02-screen-name", title: "Set your screen name", date: "Dec 2, 2026",
+    body: "More > Settings now has a Your profile card where you can change the name shown around the app, in the header, in Brother Talk, and on cards. Matthew, yours currently shows as your email address; set it to Matthew there." },
   { id: "2026-12-02-app-icon", title: "App icon fills the square", date: "Dec 2, 2026",
     body: "The home screen icon no longer shows white corners around the round logo. It now uses the full logo art edge to edge, so the whole icon is covered. Remove the old home screen shortcut and add it again to pick up the new icon." },
   { id: "2026-12-02-talk-bubbles", title: "Talk about any update", date: "Dec 2, 2026",
@@ -1569,6 +1571,15 @@ async function renderMore() {
       <p id="notif-status" class="muted" role="status"></p>
     </div>
     <div class="card">
+      <h3>Your profile</h3>
+      <div class="muted">The name shown around the app: in the header, in Brother Talk, and on cards.</div>
+      <form id="setname-form" style="margin-top:10px">
+        <input id="setname-1" type="text" autocomplete="nickname" maxlength="30" value="${esc(profile?.display_name || "")}" placeholder="Your screen name" required>
+        <div style="margin-top:10px"><button type="submit" class="primary small">Save name</button></div>
+      </form>
+      <p id="setname-status" class="muted" role="status"></p>
+    </div>
+    <div class="card">
       <h3>Your password</h3>
       <div class="muted">Set a password so you can sign in without an email link. Use at least 6 characters.</div>
       <form id="setpw-form" style="margin-top:10px">
@@ -1589,6 +1600,17 @@ async function renderMore() {
   });
   $("#signout-btn").addEventListener("click", signOut);
   wireNotificationsToggle();
+  $("#setname-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("#setname-1").value.trim().slice(0, 30);
+    if (!name) { $("#setname-status").textContent = "Type a name first."; return; }
+    $("#setname-status").textContent = "Saving…";
+    const { error } = await supa.from("profiles").update({ display_name: name }).eq("id", profile.id);
+    if (error) { $("#setname-status").textContent = `Something went wrong: ${error.message}`; return; }
+    profile.display_name = name;
+    $("#who").textContent = name;
+    $("#setname-status").textContent = "Name saved. It shows everywhere in the app now.";
+  });
   $("#setpw-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const p1 = $("#setpw-1").value, p2 = $("#setpw-2").value;
