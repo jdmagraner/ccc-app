@@ -348,7 +348,46 @@ html[data-theme="light"] .msg {
   color: var(--muted);
   background: var(--surface);
 }
-.msg { margin-bottom: 10px; }
+/* Brother Talk bubbles: like a regular chat. Your messages sit on the
+   right in the accent color; the other person's sit on the left in gold. */
+#msg-list {
+  display: flex;
+  flex-direction: column;
+}
+.msg {
+  max-width: 82%;
+  padding: 9px 12px;
+  border-radius: 18px;
+  margin-bottom: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.msg.theirs {
+  align-self: flex-start;
+  border-bottom-left-radius: 6px;
+}
+.msg.mine {
+  align-self: flex-end;
+  border-bottom-right-radius: 6px;
+}
+html[data-theme="dark"] .msg.mine {
+  background: rgba(227, 50, 36, 0.3);
+  border-color: rgba(227, 50, 36, 0.5);
+}
+html[data-theme="dark"] .msg.theirs {
+  background: rgba(233, 161, 59, 0.15);
+  border-color: rgba(233, 161, 59, 0.35);
+}
+html[data-theme="light"] .msg.mine {
+  background: rgba(37, 99, 235, 0.13);
+  border-color: rgba(37, 99, 235, 0.32);
+}
+html[data-theme="light"] .msg.theirs {
+  background: rgba(233, 161, 59, 0.2);
+  border-color: rgba(176, 124, 32, 0.35);
+}
 .msg .ref {
   display: inline-block;
   font-size: 0.75rem;

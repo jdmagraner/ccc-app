@@ -797,7 +797,7 @@ async function renderChat() {
 
   $("#msg-list").innerHTML = msgs && msgs.length
     ? msgs.map((m) => `
-      <div class="msg">
+      <div class="msg ${m.sender_id === session.user.id ? "mine" : "theirs"}">
         <strong>${esc(m.profiles?.display_name || "…")}</strong>
         <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
         <div>${esc(m.body)}</div>
