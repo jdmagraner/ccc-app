@@ -358,7 +358,7 @@ const QUICK_LINKS = [
 const STREAM_LINKS = [
   { name: "Spotify", icon: "https://cdn.simpleicons.org/spotify", url: "https://open.spotify.com/artist/0j6sH1kk0VgjHu6xrCn674" },
   { name: "Apple Music", icon: "https://cdn.simpleicons.org/applemusic", url: "https://music.apple.com/us/album/all-in/1876548300" },
-  { name: "Amazon Music", icon: "https://cdn.simpleicons.org/amazon", url: "https://music.amazon.com/albums/B0GMP7SRZR" },
+  { name: "Music", icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2325D1DA'/%3E%3Cstop offset='1' stop-color='%230072B5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='11' fill='url(%23g)'/%3E%3Cg transform='translate(12 12)'%3E%3Cpath d='M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E", url: "https://music.amazon.com/albums/B0GMP7SRZR" },
   { name: "YT Music", icon: "https://cdn.simpleicons.org/youtubemusic", url: "https://music.youtube.com/playlist?list=OLAK5uy_l9dCIiT7ze9anjks1ZFtPmdkSsB6TZA3k" },
 ];
 
