@@ -1049,13 +1049,15 @@ async function renderDecisions() {
     }));
   document.querySelectorAll("[data-dec-archive]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await supa.from("decisions").update({ status: "archived" }).eq("id", b.dataset.decArchive);
+      const { error } = await supa.from("decisions").update({ status: "archived" }).eq("id", b.dataset.decArchive);
+      if (error) { alert(`Archive did not save: ${error.message}`); return; }
       renderDecisions();
     }));
   document.querySelectorAll("[data-dec-delete]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!confirm("Delete this decision? It will be removed from the board.")) return;
-      await supa.from("decisions").delete().eq("id", b.dataset.decDelete);
+      const { error } = await supa.from("decisions").delete().eq("id", b.dataset.decDelete);
+      if (error) { alert(`Delete did not work: ${error.message}`); return; }
       renderDecisions();
     }));
 
@@ -1447,6 +1449,8 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
+  { id: "2026-12-02-archive-fix", title: "Fixed: archiving decisions", date: "Dec 2, 2026",
+    body: "Archiving a decision card was not saving on the back end, so the card stayed on the board. That is fixed now, and the app will say so plainly if a save ever fails instead of failing quietly." },
   { id: "2026-12-02-screen-name", title: "Set your screen name", date: "Dec 2, 2026",
     body: "More > Settings now has a Your profile card where you can change the name shown around the app, in the header, in Brother Talk, and on cards. Matthew, yours currently shows as your email address; set it to Matthew there." },
   { id: "2026-12-02-app-icon", title: "App icon fills the square", date: "Dec 2, 2026",
@@ -1511,13 +1515,15 @@ async function renderArchived() {
 
   document.querySelectorAll("[data-arch-restore]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await supa.from("decisions").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", b.dataset.archRestore);
+      const { error } = await supa.from("decisions").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", b.dataset.archRestore);
+      if (error) { alert(`Restore did not save: ${error.message}`); return; }
       renderArchived();
     }));
   document.querySelectorAll("[data-arch-delete]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!confirm("Delete this decision? It will be removed from the board.")) return;
-      await supa.from("decisions").delete().eq("id", b.dataset.archDelete);
+      const { error } = await supa.from("decisions").delete().eq("id", b.dataset.archDelete);
+      if (error) { alert(`Delete did not work: ${error.message}`); return; }
       renderArchived();
     }));
 }
