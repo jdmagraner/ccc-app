@@ -35,15 +35,15 @@ html[data-theme="light"] {
   --surface-2: rgba(255, 255, 255, 0.94);
   --surface-muted: #ece7dd;
   --text: #292420;
-  --muted: #6f6659;
+  --muted: #574f3d;
   --border: rgba(41, 36, 29, 0.13);
   --border-strong: rgba(41, 36, 29, 0.24);
   --accent: #2563eb;
   --accent-deep: #1d4ed8;
   --accent-ink: #fff;
   --gold: #b3541e;
-  --bar-bg: rgba(250, 248, 243, 0.92);
-  --scrim: linear-gradient(180deg, rgba(250, 247, 240, 0.55) 0%, rgba(250, 247, 240, 0.38) 34%, rgba(250, 247, 240, 0.5) 100%);
+  --bar-bg: rgba(250, 248, 243, 0.94);
+  --scrim: linear-gradient(180deg, rgba(250, 247, 240, 0.8) 0%, rgba(250, 247, 240, 0.68) 34%, rgba(250, 247, 240, 0.74) 100%);
   --shadow: 0 8px 24px rgba(41, 32, 20, 0.16);
   --hero-bg: linear-gradient(125deg, rgba(252, 249, 243, 0.95) 0%, rgba(243, 231, 211, 0.93) 100%);
   --hero-text: #292420;
@@ -321,7 +321,25 @@ textarea, input[type="text"], input[type="password"] {
   margin: 20px 0 10px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
 }
-html[data-theme="light"] .section-title { text-shadow: 0 1px 8px rgba(255, 255, 255, 0.4); }
+html[data-theme="light"] .section-title {
+  color: #4c4433;
+  text-shadow: 0 0 10px rgba(250, 247, 240, 0.95), 0 1px 2px rgba(250, 247, 240, 0.9);
+}
+/* Light theme: text that sits directly on the photo gets a soft halo,
+   and chat messages get their own panel so nothing floats on the image. */
+html[data-theme="light"] .day-head,
+html[data-theme="light"] #view > p.muted {
+  text-shadow: 0 0 10px rgba(250, 247, 240, 0.95), 0 1px 2px rgba(250, 247, 240, 0.9);
+}
+html[data-theme="light"] .msg {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
 .empty {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius);
