@@ -116,7 +116,7 @@ async function init() {
   // A notification tap can land on ?tab=chat etc. (see sw.js).
   const tabParam = new URLSearchParams(window.location.search).get("tab");
   if (["home", "clips", "calendar", "decisions", "chat", "more",
-       "analytics", "plan"].includes(tabParam)) {
+       "analytics", "plan", "archived", "updates"].includes(tabParam)) {
     currentTab = tabParam;
   }
   const { data } = await supa.auth.getSession();
@@ -250,7 +250,7 @@ function renderTab(tab) {
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
   const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
-  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" ? "more" : t);
+  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" ? "more" : t);
   const oi = order.indexOf(norm(currentTab));
   const ni = order.indexOf(norm(tab));
   if (oi >= 0 && ni >= 0 && oi !== ni) {
@@ -265,7 +265,7 @@ function renderTab(tab) {
   );
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
-     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived })[tab]();
+     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
@@ -1435,6 +1435,37 @@ async function renderPlan() {
     }).join("")}`;
 }
 
+// App Updates (reached from More, under Archived decisions): a plain
+// log of what changed in the app, newest first, so both brothers can
+// see the features as they land (David, Dec 2, 2026). Every deploy
+// that changes the app adds its entry here in the same commit.
+const APP_UPDATES = [
+  { date: "Dec 2, 2026", title: "Copy buttons on clip cards",
+    body: "Every clip card now has Copy caption and Copy pinned comment next to Download clip, so a caption can be pasted straight into TikTok Studio when scheduling a post by hand." },
+  { date: "Dec 2, 2026", title: "Notifications are ready",
+    body: "The last piece behind the Notifications switch in More > Settings is in place. Flip it on and your phone buzzes when the other brother posts in Brother Talk, or when a card needs your approval." },
+  { date: "Dec 1, 2026", title: "Status bar on every card",
+    body: "Cards now show the whole journey: Concept requested, Concept review, Building, Clip review, Approved, Scheduled, Posted. Finished steps stay lit, so you can see where a post is and what comes next at a glance." },
+  { date: "Dec 1, 2026", title: "Concepts before clips",
+    body: "Every post now starts as a concept on its card, the video idea plus the full caption, hashtags, and pinned comment, for one approval before anything gets built. The finished clip comes back to the same card for a final approval." },
+  { date: "Dec 1, 2026", title: "Decision cards got verdicts",
+    body: "Decision cards now carry Yes, Nope, and Edit buttons, so the actual call is recorded, not just that someone decided. Swipe a card left to archive or delete it; archived decisions live under More." },
+  { date: "Dec 1, 2026", title: "Password sign-in",
+    body: "Sign-in now leads with email and password. Set yours once under More > Your password and skip the email link; the link stays as a backup, with a forgot-password reset." },
+  { date: "Dec 1, 2026", title: "The app opens its doors",
+    body: "First version of the CCC app: Home with live numbers, Clips, Calendar, Decisions, Brother Talk, and More, wrapped in the studio look with dark and light themes. Tag a message @decision in Brother Talk and it becomes a decision card." },
+];
+
+function renderUpdates() {
+  view().innerHTML = `<h2 class="section-title">App Updates</h2>` +
+    APP_UPDATES.map((u) => `
+      <div class="card">
+        <div class="muted">${esc(u.date)}</div>
+        <h3>${esc(u.title)}</h3>
+        <div>${esc(u.body)}</div>
+      </div>`).join("");
+}
+
 // Archived decisions (reached from More, under Weekly Plan): where
 // decisions go when a brother swipes Archive on the Decisions tab.
 // They stay here until someone restores one to the board or deletes it.
@@ -1491,6 +1522,10 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="archived">
       <span><strong>Archived decisions</strong><br><span class="muted">Decisions you archived, kept here</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
+    <div class="alert-row" data-goto="updates">
+      <span><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>
