@@ -1441,7 +1441,7 @@ async function renderPlan() {
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
   { date: "Dec 2, 2026", title: "System theme, redesigned",
-    body: "The light theme is now a clean modern design with the studio photo removed, solid white cards on a soft backdrop. The theme switch in More > Appearance now reads CCC Branded and System." },
+    body: "The light theme is now a clean modern design with the studio photo removed, solid white cards on a soft backdrop. The theme switch in More > Appearance now reads CCC and System." },
   { date: "Dec 2, 2026", title: "Copy buttons on clip cards",
     body: "Every clip card now has Copy caption and Copy pinned comment next to Download clip, so a caption can be pasted straight into TikTok Studio when scheduling a post by hand." },
   { date: "Dec 2, 2026", title: "Notifications are ready",
@@ -1533,9 +1533,9 @@ async function renderMore() {
     <h2 class="section-title">Settings</h2>
     <div class="card">
       <h3>Appearance</h3>
-      <div class="muted">CCC Branded is the studio look. System is a clean light design, no photo.</div>
+      <div class="muted">CCC is the studio look. System is a clean light design, no photo.</div>
       <div class="theme-switch">
-        <button data-theme-set="dark" class="${document.documentElement.dataset.theme === "dark" ? "active" : ""}">CCC Branded</button>
+        <button data-theme-set="dark" class="${document.documentElement.dataset.theme === "dark" ? "active" : ""}">CCC</button>
         <button data-theme-set="light" class="${document.documentElement.dataset.theme === "light" ? "active" : ""}">System</button>
       </div>
     </div>

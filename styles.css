@@ -32,7 +32,8 @@
 
 /* The "System" theme (David, Dec 2, 2026): a clean modern light
    design. No studio photo behind it (the photo is removed below),
-   solid white surfaces on a soft neutral backdrop. */
+   solid white surfaces on a soft neutral backdrop. The branded
+   theme's toggle label is just "CCC". */
 html[data-theme="light"] {
   --surface: #ffffff;
   --surface-solid: #ffffff;
