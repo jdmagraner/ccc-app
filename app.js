@@ -1449,6 +1449,8 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
+  { id: "2026-12-02-concept-stacked", title: "Concept box, tidied", date: "Dec 2, 2026",
+    body: "In the Concept box, Hook, Caption, Hashtags, and Pinned comment now stack cleanly: each label on its own line, its copy right underneath, no side gap." },
   { id: "2026-12-02-talk-bubble-corner", title: "Talk bubble stays in its corner", date: "Dec 2, 2026",
     body: "On cards with long titles, the talk bubble no longer drops to its own line. Titles now wrap and leave the top right corner to the bubble, where it stays." },
   { id: "2026-12-02-archive-fix", title: "Fixed: archiving decisions", date: "Dec 2, 2026",

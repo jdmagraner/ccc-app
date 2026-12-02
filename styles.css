@@ -549,6 +549,12 @@ div.quote { cursor: default; }
   vertical-align: top;
 }
 .copy-box label.copy-k { display: block; margin-top: 10px; }
+/* Concept copy reads stacked: each label (Hook, Caption, Hashtags,
+   Pinned comment) sits on its own line with the copy directly
+   underneath, no side gap from the old label column
+   (David, Dec 2, 2026). */
+.copy-line { margin-top: 10px; }
+.copy-line .copy-k { display: block; min-width: 0; margin-bottom: 1px; }
 .copy-box input, .copy-box textarea { width: 100%; margin-top: 4px; }
 .pill-declined { background: #8c2b20; }
 /* Weekly Plan view (under More). */
