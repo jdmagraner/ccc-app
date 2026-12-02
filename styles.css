@@ -1,7 +1,8 @@
-/* Cross Company Crew App — studio-background theme system.
-   A cinematic recording-studio photo sits behind the whole app; a dark
-   theme (default) and a light theme both float their surfaces over it.
-   Inter type, tabular numerals, calm spacing, modest radii, light shadow. */
+/* Cross Company Crew App — theme system.
+   The CCC Branded theme (default) floats its surfaces over a cinematic
+   recording-studio photo. The System theme is a clean modern light
+   design with no photo. Inter type, tabular numerals, calm spacing,
+   modest radii, light shadow. */
 
 :root, html[data-theme="dark"] {
   --surface: rgba(22, 18, 15, 0.88);
@@ -29,27 +30,30 @@
   color-scheme: dark;
 }
 
+/* The "System" theme (David, Dec 2, 2026): a clean modern light
+   design. No studio photo behind it (the photo is removed below),
+   solid white surfaces on a soft neutral backdrop. */
 html[data-theme="light"] {
-  --surface: rgba(252, 250, 246, 0.92);
-  --surface-solid: #fcfaf6;
-  --surface-2: rgba(255, 255, 255, 0.94);
-  --surface-muted: #ece7dd;
-  --text: #292420;
-  --muted: #574f3d;
-  --border: rgba(41, 36, 29, 0.13);
-  --border-strong: rgba(41, 36, 29, 0.24);
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #ffffff;
+  --surface-muted: #eceff3;
+  --text: #1d2129;
+  --muted: #5d6b7d;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
   --accent: #2563eb;
   --accent-deep: #1d4ed8;
   --accent-ink: #fff;
   --gold: #b3541e;
-  --bar-bg: rgba(250, 248, 243, 0.94);
-  --scrim: linear-gradient(180deg, rgba(250, 247, 240, 0.8) 0%, rgba(250, 247, 240, 0.68) 34%, rgba(250, 247, 240, 0.74) 100%);
-  --shadow: 0 8px 24px rgba(41, 32, 20, 0.16);
-  --hero-bg: linear-gradient(125deg, rgba(252, 249, 243, 0.95) 0%, rgba(243, 231, 211, 0.93) 100%);
-  --hero-text: #292420;
-  --hero-accent: #b3541e;
-  --tile-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(250, 247, 240, 0.92));
-  --input-bg: rgba(255, 255, 255, 0.95);
+  --bar-bg: rgba(255, 255, 255, 0.94);
+  --scrim: none;
+  --shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+  --hero-bg: linear-gradient(125deg, #ffffff 0%, #edf1f6 100%);
+  --hero-text: #1d2129;
+  --hero-accent: #2563eb;
+  --tile-bg: #ffffff;
+  --input-bg: #ffffff;
   color-scheme: light;
 }
 
@@ -86,6 +90,11 @@ body::after {
 @media (min-width: 760px) {
   body::before { background-image: url("bg-desktop.jpg"); }
 }
+
+/* System theme: no photo, no scrim, just the clean light backdrop. */
+html[data-theme="light"] body { background: #f3f4f6; }
+html[data-theme="light"] body::before { background: none; }
+html[data-theme="light"] body::after { background: none; }
 
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
@@ -328,14 +337,13 @@ textarea, input[type="text"], input[type="password"] {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
 }
 html[data-theme="light"] .section-title {
-  color: #4c4433;
-  text-shadow: 0 0 10px rgba(250, 247, 240, 0.95), 0 1px 2px rgba(250, 247, 240, 0.9);
+  color: var(--muted);
+  text-shadow: none;
 }
-/* Light theme: text that sits directly on the photo gets a soft halo,
-   and chat messages get their own panel so nothing floats on the image. */
+/* System theme: chat messages get their own panel, like every card. */
 html[data-theme="light"] .day-head,
 html[data-theme="light"] #view > p.muted {
-  text-shadow: 0 0 10px rgba(250, 247, 240, 0.95), 0 1px 2px rgba(250, 247, 240, 0.9);
+  text-shadow: none;
 }
 html[data-theme="light"] .msg {
   background: var(--surface);
