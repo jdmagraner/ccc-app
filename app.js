@@ -398,6 +398,7 @@ function stageIndex(clip, slot) {
   const cs = conceptState(clip);
   switch (clip.status) {
     case "posted": return 6;
+    case "scheduled": return 5;
     case "approved": return 4;
     case "ready": return 3;
     case "declined": return clip._conceptVerb === "concept_decline" ? 1 : 3;
@@ -1449,6 +1450,8 @@ async function renderPlan() {
 // see the features as they land (David, Dec 2, 2026). Every deploy
 // that changes the app adds its entry here in the same commit.
 const APP_UPDATES = [
+  { id: "2026-12-02-scheduled-stage", title: "Scheduled shows on the bar", date: "Dec 2, 2026",
+    body: "When a post is scheduled, by Muse or by hand in TikTok Studio, its card now moves to the Scheduled step on the status bar instead of sitting at Approved." },
   { id: "2026-12-02-concept-stacked", title: "Concept box, tidied", date: "Dec 2, 2026",
     body: "In the Concept box, Hook, Caption, Hashtags, and Pinned comment now stack cleanly: each label on its own line, its copy right underneath, no side gap." },
   { id: "2026-12-02-talk-bubble-corner", title: "Talk bubble stays in its corner", date: "Dec 2, 2026",
