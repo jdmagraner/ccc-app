@@ -250,7 +250,7 @@ function renderTab(tab) {
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
   const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
-  const norm = (t) => (t === "analytics" || t === "plan" ? "more" : t);
+  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" ? "more" : t);
   const oi = order.indexOf(norm(currentTab));
   const ni = order.indexOf(norm(tab));
   if (oi >= 0 && ni >= 0 && oi !== ni) {
@@ -265,7 +265,7 @@ function renderTab(tab) {
   );
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
-     analytics: renderAnalytics, plan: renderPlan })[tab]();
+     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
@@ -877,12 +877,10 @@ async function renderCalendar() {
 // Decisions: Recorded -> Fulfilled (by Muse) -> cleared
 // ---------------------------------------------------------------------------
 async function renderDecisions() {
-  view().innerHTML = `<h2 class="section-title">Decisions</h2><div id="dec-list"></div><div id="dec-arch"></div>`;
-  const [{ data: decisions }, { data: archived }, { data: profiles }] = await Promise.all([
+  view().innerHTML = `<h2 class="section-title">Decisions</h2><div id="dec-list"></div>`;
+  const [{ data: decisions }, { data: profiles }] = await Promise.all([
     supa.from("decisions").select("*")
       .not("status", "in", '("cleared","archived")')
-      .order("created_at", { ascending: false }),
-    supa.from("decisions").select("*").eq("status", "archived")
       .order("created_at", { ascending: false }),
     supa.from("profiles").select("id, display_name"),
   ]);
@@ -925,18 +923,6 @@ async function renderDecisions() {
     ? decisions.map(card).join("")
     : `<div class="empty">Nothing waiting on a decision.</div>`;
 
-  $("#dec-arch").innerHTML = archived && archived.length ? `
-    <h2 class="section-title">Archived</h2>
-    ${archived.map((d) => `
-      <div class="card archived-card">
-        <h3>${esc(d.title)}</h3>
-        ${bodyHtml(d)}
-        <div class="row" style="margin-top:8px">
-          <button class="ghost" data-dec-restore="${d.id}">Restore</button>
-          <button class="ghost" data-dec-delete="${d.id}">Delete</button>
-        </div>
-      </div>`).join("")}` : "";
-
   const decide = async (id, outcome, note) => {
     const d = (decisions || []).find((x) => x.id === id);
     const line = outcome === "edit" ? `Decision: EDIT — ${note}` : `Decision: ${outcome.toUpperCase()}`;
@@ -966,11 +952,6 @@ async function renderDecisions() {
   document.querySelectorAll("[data-dec-archive]").forEach((b) =>
     b.addEventListener("click", async () => {
       await supa.from("decisions").update({ status: "archived" }).eq("id", b.dataset.decArchive);
-      renderDecisions();
-    }));
-  document.querySelectorAll("[data-dec-restore]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      await supa.from("decisions").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", b.dataset.decRestore);
       renderDecisions();
     }));
   document.querySelectorAll("[data-dec-delete]").forEach((b) =>
@@ -1356,6 +1337,42 @@ async function renderPlan() {
     }).join("")}`;
 }
 
+// Archived decisions (reached from More, under Weekly Plan): where
+// decisions go when a brother swipes Archive on the Decisions tab.
+// They stay here until someone restores one to the board or deletes it.
+async function renderArchived() {
+  view().innerHTML = `<h2 class="section-title">Archived decisions</h2><div id="arch-list"></div>`;
+  const { data: archived } = await supa
+    .from("decisions")
+    .select("*")
+    .eq("status", "archived")
+    .order("created_at", { ascending: false });
+
+  $("#arch-list").innerHTML = archived && archived.length
+    ? archived.map((d) => `
+      <div class="card archived-card">
+        <h3>${esc(d.title)}</h3>
+        ${d.body ? `<div>${esc(d.body).replace(/\n/g, "<br>")}</div>` : ""}
+        <div class="row" style="margin-top:8px">
+          <button class="ghost" data-arch-restore="${d.id}">Restore</button>
+          <button class="ghost" data-arch-delete="${d.id}">Delete</button>
+        </div>
+      </div>`).join("")
+    : `<div class="empty">Nothing archived yet. Swipe a decision card and tap Archive, and it lands here.</div>`;
+
+  document.querySelectorAll("[data-arch-restore]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await supa.from("decisions").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", b.dataset.archRestore);
+      renderArchived();
+    }));
+  document.querySelectorAll("[data-arch-delete]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      if (!confirm("Delete this decision? It will be removed from the board.")) return;
+      await supa.from("decisions").delete().eq("id", b.dataset.archDelete);
+      renderArchived();
+    }));
+}
+
 async function renderMore() {
   view().innerHTML = `
     <h2 class="section-title">More</h2>
@@ -1372,6 +1389,10 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="plan">
       <span><strong>Weekly Plan</strong><br><span class="muted">The week ahead, day by day</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
+    <div class="alert-row" data-goto="archived">
+      <span><strong>Archived decisions</strong><br><span class="muted">Decisions you archived, kept here</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>
