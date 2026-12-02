@@ -307,6 +307,7 @@ textarea, input[type="text"], input[type="password"] {
 .pill-planned { background: #6f6a61; }
 .pill-requested { background: #b97a0e; }
 .pill-building { background: #2f6fd0; }
+.pill-queued { background: #71808e; }
 .pill-ready { background: #2e9e4f; }
 .pill-approved, .pill-posted { background: #1c6b34; }
 .pill-missed, .pill-declined { background: #c0392b; }

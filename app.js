@@ -329,6 +329,23 @@ function statusPill(status) {
   return `<span class="pill pill-${esc(s)}">${esc(s)}</span>`;
 }
 
+// Truthful status labels (David, Dec 1): "requested" shows only at the
+// moment of the request. Once a concept is delivered, the card reads
+// "Concept review" until the brothers decide it. "Building" shows only
+// while a build is actually running (after a concept approval, or a
+// build whose slot time has arrived). A request waiting on a future
+// slot reads "Queued".
+function displayPill(clip, slot) {
+  if (!clip) return statusPill(slot ? slot.status : "planned");
+  const cs = conceptState(clip);
+  if (cs && cs.actionable) return `<span class="pill pill-ready">Concept review</span>`;
+  if (clip.status === "building" && !cs) {
+    const t = slot && slot.scheduled_at ? new Date(slot.scheduled_at).getTime() : 0;
+    if (t && t > Date.now()) return `<span class="pill pill-queued">Queued</span>`;
+  }
+  return statusPill(clip.status);
+}
+
 // One clips query per render, keyed by slot_id (newest clip per slot),
 // with signed preview URLs resolved for clips that have a file.
 async function clipsBySlot(slots) {
@@ -392,7 +409,7 @@ function conceptState(c) {
     case "concept_approve": return { label: "Concept approved", actionable: false, pill: "pill-approved" };
     case "concept_decline": return { label: "Concept declined", actionable: false, pill: "pill-declined" };
     case "concept_edit": return { label: "Concept edited, needs approval", actionable: true, pill: "pill-ready" };
-    default: return { label: "Concept ready for review", actionable: true, pill: "pill-ready" };
+    default: return { label: "Concept review", actionable: true, pill: "pill-ready" };
   }
 }
 
@@ -427,8 +444,8 @@ function slotCard(s, clip) {
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
       </div>
-      <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${statusPill(s.status)}</div>
-      ${clip ? `<div class="muted" style="margin-top:6px">Clip: ${statusPill(clip.status)}</div>` : ""}
+      <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)} · ${clip ? displayPill(clip, s) : statusPill(s.status)}</div>
+      ${clip ? `<div class="muted" style="margin-top:6px">Clip: ${displayPill(clip, s)}</div>` : ""}
       ${clip ? conceptSection(clip) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
       ${clip?._downloadUrl ? `
@@ -590,6 +607,12 @@ async function clipCard(c) {
     if (!c._conceptVerb) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
   }
+  let slotRow = null;
+  if (c.status === "building" && !conceptState(c) && c.slot_id) {
+    const { data: srow } = await supa
+      .from("slots").select("scheduled_at, status").eq("id", c.slot_id).maybeSingle();
+    slotRow = srow || null;
+  }
   let video = "";
   if (c.storage_path) {
     const { data } = await supa.storage
@@ -607,7 +630,7 @@ async function clipCard(c) {
       <div class="row between">
         <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
       </div>
-      <div class="muted">${esc(c.songs?.title || "")} · ${statusPill(c.status)}</div>
+      <div class="muted">${esc(c.songs?.title || "")} · ${displayPill(c, slotRow)}</div>
       ${conceptSection(c)}
       ${video}
       ${c.status === "ready" ? `
@@ -1330,7 +1353,7 @@ async function renderPlan() {
               <strong>${esc(s.songs?.title || "Slot")}</strong>
               <span class="muted">${esc(s.songs?.album || "")} · ${esc(s.platform || "")} ${esc(s.slot_type || "")}</span>
             </span>
-            ${cs && cs.actionable ? `<span class="pill pill-ready">Concept to review</span>` : statusPill(s.status)}
+            ${cs && cs.actionable ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
           </div>`;
         }).join("") : `<div class="empty">Nothing planned yet.</div>`}
       </section>`;
