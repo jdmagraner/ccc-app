@@ -14,6 +14,14 @@ const SUPABASE_URL = "https://isryysmhmxaurhgjwjdd.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_tda-SDg3tVfXwqyPTzcDGA_YzU51WD1";
 // ===========================================================================
 
+// Web push: the VAPID public key identifies this app to the push
+// services; it is safe to ship in the frontend. The matching private
+// key stays with Muse's sender (doorbell/push_notify.py) and must
+// NEVER go here. TODO at go-live: replace the placeholder with the
+// real generated public key, or the More > Settings toggle will
+// explain that notifications are not switched on yet.
+const VAPID_PUBLIC_KEY = "PASTE_VAPID_PUBLIC_KEY_HERE";
+
 const configured =
   !SUPABASE_URL.includes("PASTE_") && !SUPABASE_ANON_KEY.includes("PASTE_");
 
@@ -87,11 +95,29 @@ document.addEventListener("click", (e) => {
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
+// The service worker exists only for web push (see sw.js); it caches
+// nothing. A notification tap on an already open app arrives here as a
+// message asking for the tab the push payload named.
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.register("sw.js").catch(() => { /* push is optional */ });
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data?.type === "ccc-open-tab" && session) renderTab(e.data.tab);
+  });
+}
+
 async function init() {
+  registerServiceWorker();
   if (!configured) {
     $("#signin-status").textContent =
       "Not connected yet: the Supabase URL and anon key still need to be pasted into app.js (see README).";
     return;
+  }
+  // A notification tap can land on ?tab=chat etc. (see sw.js).
+  const tabParam = new URLSearchParams(window.location.search).get("tab");
+  if (["home", "clips", "calendar", "decisions", "chat", "more",
+       "analytics", "plan"].includes(tabParam)) {
+    currentTab = tabParam;
   }
   const { data } = await supa.auth.getSession();
   session = data.session;
@@ -220,6 +246,19 @@ document.querySelectorAll(".dock-btn").forEach((btn) => {
 });
 
 function renderTab(tab) {
+  // Directional slide so a tab change (dock tap or swipe) feels like the
+  // screen is carried over, Apple style. Re-renders of the same tab and
+  // jumps within More (Analytics, Weekly Plan) do not animate.
+  const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
+  const norm = (t) => (t === "analytics" || t === "plan" ? "more" : t);
+  const oi = order.indexOf(norm(currentTab));
+  const ni = order.indexOf(norm(tab));
+  if (oi >= 0 && ni >= 0 && oi !== ni) {
+    const v = view();
+    v.classList.remove("tab-anim-next", "tab-anim-prev");
+    void v.offsetWidth;
+    v.classList.add(ni > oi ? "tab-anim-next" : "tab-anim-prev");
+  }
   currentTab = tab;
   document.querySelectorAll(".dock-btn").forEach((b) =>
     b.classList.toggle("active", b.dataset.tab === tab)
@@ -457,19 +496,34 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Home: the overview. Alerts and numbers up top, quick access tiles to
-// Notion, Drive, and the social channels. Clips live on the Clips tab.
+// Home: the overview. Alerts and numbers up top, then three tile
+// sections: Quick access (work links), Socials, and Streaming. Clips
+// live on the Clips tab.
 // ---------------------------------------------------------------------------
 const QUICK_LINKS = [
   { name: "Notion", icon: "https://cdn.simpleicons.org/notion", url: "https://app.notion.com/p/CCC-Operating-System-CCC-OS-3acec43300ce804cbc0cfd64efd3930d", mono: true },
-  { name: "Drive", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
-  { name: "TikTok", icon: "https://cdn.simpleicons.org/tiktok", url: "https://www.tiktok.com/@cross.company.crew", mono: true },
-  { name: "YouTube", icon: "https://cdn.simpleicons.org/youtube", url: "https://www.youtube.com/@CrossCompanyCrew" },
-  { name: "Instagram", icon: "https://cdn.simpleicons.org/instagram", url: "https://www.instagram.com/cross.company.crew" },
-  { name: "Facebook", icon: "https://cdn.simpleicons.org/facebook", url: "https://www.facebook.com/profile.php?id=61579420326626" },
+  { name: "CCC Drive", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/18MjX--atXtkJSSl74bMvJhRaqrUrfX6i" },
   { name: "Clips Inbox", icon: "https://cdn.simpleicons.org/googledrive", url: "https://drive.google.com/drive/folders/1ZqJPhck63BndvOZawGeVCqlzIzS4WTqj" },
   { name: "Website", icon: "https://cdn.simpleicons.org/googlechrome", url: "https://crosscompanycrew.com" },
 ];
+
+const SOCIAL_LINKS = [
+  { name: "TikTok", icon: "https://cdn.simpleicons.org/tiktok", url: "https://www.tiktok.com/@cross.company.crew", mono: true },
+  { name: "Instagram", icon: "https://cdn.simpleicons.org/instagram", url: "https://www.instagram.com/cross.company.crew" },
+  { name: "Facebook", icon: "https://cdn.simpleicons.org/facebook", url: "https://www.facebook.com/profile.php?id=61579420326626" },
+  { name: "YouTube", icon: "https://cdn.simpleicons.org/youtube", url: "https://www.youtube.com/@CrossCompanyCrew" },
+];
+
+function linkTiles(links) {
+  return `
+    <div class="tiles">
+      ${links.map((l) => `
+        <a class="tile" href="${l.url}" target="_blank" rel="noopener">
+          <img class="tile-icon${l.mono ? " mono" : ""}" src="${l.icon}" alt="" loading="lazy">
+          <span class="tile-name">${esc(l.name)}</span>
+        </a>`).join("")}
+    </div>`;
+}
 
 const METRIC_ORDER = ["Views", "Followers", "Subscribers", "Likes", "Comments", "Shares", "Saves"];
 
@@ -489,21 +543,11 @@ async function renderHome() {
     <h2 class="section-title">Numbers</h2>
     <div id="home-numbers" class="numbers"></div>
     <h2 class="section-title">Quick access</h2>
-    <div class="tiles">
-      ${QUICK_LINKS.map((l) => `
-        <a class="tile" href="${l.url}" target="_blank" rel="noopener">
-          <img class="tile-icon${l.mono ? " mono" : ""}" src="${l.icon}" alt="" loading="lazy">
-          <span class="tile-name">${esc(l.name)}</span>
-        </a>`).join("")}
-    </div>
+    ${linkTiles(QUICK_LINKS)}
+    <h2 class="section-title">Socials</h2>
+    ${linkTiles(SOCIAL_LINKS)}
     <h2 class="section-title">Streaming</h2>
-    <div class="tiles">
-      ${STREAM_LINKS.map((l) => `
-        <a class="tile" href="${l.url}" target="_blank" rel="noopener">
-          <img class="tile-icon${l.mono ? " mono" : ""}" src="${l.icon}" alt="" loading="lazy">
-          <span class="tile-name">${esc(l.name)}</span>
-        </a>`).join("")}
-    </div>`;
+    ${linkTiles(STREAM_LINKS)}`;
 
   // Alerts: clips waiting on approval, open decisions, missed slots today.
   const alerts = [];
@@ -1061,6 +1105,141 @@ async function renderChat() {
 }
 
 // ---------------------------------------------------------------------------
+// Web push notifications (More > Settings toggle)
+// ---------------------------------------------------------------------------
+// The toggle reflects this device only: on means notification
+// permission is granted here, this browser holds a PushSubscription,
+// and a matching row is stored in push_subscriptions for this profile.
+// Turning it off deletes the row and unsubscribes this browser.
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window &&
+    "Notification" in window;
+}
+
+async function currentPushSubscription() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+async function pushEnabledHere() {
+  if (!pushSupported() || Notification.permission !== "granted") return false;
+  const sub = await currentPushSubscription();
+  if (!sub || !profile) return false;
+  const { data } = await supa
+    .from("push_subscriptions")
+    .select("id")
+    .eq("profile_id", profile.id)
+    .eq("endpoint", sub.endpoint)
+    .maybeSingle();
+  return !!data;
+}
+
+async function enablePushHere(setStatus) {
+  if (VAPID_PUBLIC_KEY.includes("PASTE_")) {
+    setStatus("Notifications are not switched on yet. Muse still has to add the app's push key.");
+    return false;
+  }
+  setStatus("Asking permission...");
+  let permission = "denied";
+  try {
+    permission = await Notification.requestPermission();
+  } catch (e) { /* fall through with denied */ }
+  if (permission !== "granted") {
+    setStatus("Permission was not granted, so this device stays off. You can try again anytime.");
+    return false;
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+    }
+    const keys = sub.toJSON().keys || {};
+    const { error } = await supa.from("push_subscriptions").upsert({
+      profile_id: session.user.id,
+      endpoint: sub.endpoint,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+      user_agent: navigator.userAgent,
+    }, { onConflict: "profile_id,endpoint" });
+    if (error) {
+      setStatus(`Something went wrong: ${error.message}`);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    setStatus("Something went wrong turning notifications on. Try again from the home screen app.");
+    return false;
+  }
+}
+
+async function disablePushHere(setStatus) {
+  try {
+    const sub = await currentPushSubscription();
+    if (sub) {
+      await supa.from("push_subscriptions")
+        .delete()
+        .eq("profile_id", session.user.id)
+        .eq("endpoint", sub.endpoint);
+      await sub.unsubscribe();
+    }
+    return true;
+  } catch (e) {
+    setStatus("Something went wrong turning notifications off. Try again in a moment.");
+    return false;
+  }
+}
+
+async function wireNotificationsToggle() {
+  const toggle = $("#notif-toggle");
+  const status = $("#notif-status");
+  if (!toggle || !status) return;
+  const setStatus = (t) => { status.textContent = t; };
+
+  if (!pushSupported()) {
+    toggle.disabled = true;
+    const standalone = window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+    setStatus(standalone
+      ? "This browser cannot do push notifications."
+      : "On iPhone, notifications work from the home screen app. Add the app to your Home Screen (Share, then Add to Home Screen), open it from there, and flip this switch.");
+    return;
+  }
+  if (Notification.permission === "denied") {
+    toggle.disabled = true;
+    setStatus("Notifications are blocked for this app. Allow them in your phone or browser settings, then come back here.");
+    return;
+  }
+  toggle.checked = await pushEnabledHere();
+  setStatus(toggle.checked ? "On for this device." : "Off on this device.");
+  toggle.addEventListener("change", async () => {
+    toggle.disabled = true;
+    if (toggle.checked) {
+      const ok = await enablePushHere(setStatus);
+      toggle.checked = ok;
+      if (ok) setStatus("On for this device.");
+    } else {
+      const ok = await disablePushHere(setStatus);
+      toggle.checked = !ok;
+      if (ok) setStatus("Off on this device.");
+    }
+    toggle.disabled = false;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // More: profile, theme, catalog count, settings, links out
 // ---------------------------------------------------------------------------
 // Weekly Plan (reached from More): the week ahead rendered from the
@@ -1121,6 +1300,7 @@ async function renderMore() {
       <span><strong>Weekly Plan</strong><br><span class="muted">The week ahead, day by day</span></span>
       <span class="alert-arrow">›</span>
     </div>
+    <h2 class="section-title">Settings</h2>
     <div class="card">
       <h3>Appearance</h3>
       <div class="muted">Dark is the studio at night. Light is the same room in daylight.</div>
@@ -1128,6 +1308,19 @@ async function renderMore() {
         <button data-theme-set="dark" class="${document.documentElement.dataset.theme === "dark" ? "active" : ""}">Dark</button>
         <button data-theme-set="light" class="${document.documentElement.dataset.theme === "light" ? "active" : ""}">Light</button>
       </div>
+    </div>
+    <div class="card">
+      <div class="toggle-row">
+        <div>
+          <h3>Notifications</h3>
+          <div class="muted">A phone notification when the other brother posts in Brother Talk, or when a card needs your approval.</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="notif-toggle">
+          <span class="switch-track"></span>
+        </label>
+      </div>
+      <p id="notif-status" class="muted" role="status"></p>
     </div>
     <div class="card">
       <h3>Your password</h3>
@@ -1149,6 +1342,7 @@ async function renderMore() {
     });
   });
   $("#signout-btn").addEventListener("click", signOut);
+  wireNotificationsToggle();
   $("#setpw-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const p1 = $("#setpw-1").value, p2 = $("#setpw-2").value;
