@@ -250,7 +250,7 @@ function renderTab(tab) {
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
   const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
-  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" ? "more" : t);
+  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" || t === "outreach" ? "more" : t);
   const oi = order.indexOf(norm(currentTab));
   const ni = order.indexOf(norm(tab));
   if (oi >= 0 && ni >= 0 && oi !== ni) {
@@ -265,7 +265,7 @@ function renderTab(tab) {
   );
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
-     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates })[tab]();
+     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
@@ -1136,7 +1136,7 @@ async function renderChat() {
   // Resolve each message's card reference into a real label (what the card
   // actually is) so the chip in the thread says what it points at.
   const refLabels = {};
-  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates" };
+  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates", outreach: "outreach" };
   const idsByType = {};
   (msgs || []).forEach((m) => {
     if (m.card_type && m.card_id) {
@@ -1165,6 +1165,10 @@ async function renderChat() {
       const u = APP_UPDATES.find((x) => x.id === id);
       if (u) refLabels[id] = `Update: ${u.title}`;
     });
+  }
+  if (idsByType.outreach) {
+    const { data } = await supa.from("outreach_items").select("id, account_name, platform").in("id", [...idsByType.outreach]);
+    (data || []).forEach((o) => { refLabels[o.id] = `Outreach: ${o.account_name} (${o.platform})`; });
   }
 
   const msgsById = {};
@@ -1451,6 +1455,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-02-community-outreach", title: "Community Outreach, in More", date: "Dec 2, 2026",
+    body: "More now has Community Outreach: every morning the Community Manager lines up 10 accounts in our lane, each with a link to a specific post and a suggested comment. Copy the comment, tap through to the post, paste it, like the post, then mark it Done. A few minutes a day of showing up in the community, already picked out for you." },
   { id: "2026-12-02-scheduled-stage", title: "Scheduled shows on the bar", date: "Dec 2, 2026",
     body: "When a post is scheduled, by Muse or by hand in TikTok Studio, its card now moves to the Scheduled step on the status bar instead of sitting at Approved." },
   { id: "2026-12-02-archive-fix", title: "Fixed: archiving decisions", date: "Dec 2, 2026",
@@ -1532,6 +1538,66 @@ async function renderArchived() {
     }));
 }
 
+// Community Outreach (reached from More): the day's 10 accounts for
+// David to engage with himself, prepared each morning by the Community
+// Manager (David, Dec 2, 2026). Each card carries the direct link to
+// the post and the suggested comment with a copy button, so the flow
+// is: copy, tap through, paste, like, mark Done. Pending items from
+// earlier days stay visible underneath so nothing gets lost.
+async function renderOutreach() {
+  view().innerHTML = `<h2 class="section-title">Community Outreach</h2><div class="empty">Loading today's list...</div>`;
+  const today = addDaysISO(0);
+  const weekAgo = addDaysISO(-7);
+  const { data: items } = await supa
+    .from("outreach_items")
+    .select("*")
+    .gte("day", weekAgo)
+    .order("day", { ascending: false })
+    .order("created_at", { ascending: true });
+  const rows = items || [];
+  const todays = rows.filter((i) => i.day === today);
+  const leftovers = rows.filter((i) => i.day !== today && i.status === "pending");
+  const doneCount = todays.filter((i) => i.status === "done").length;
+
+  const card = (i) => `
+    <div class="card">
+      <div class="row between">
+        <span class="pill">${esc(i.platform)}</span>
+        ${talkButton("outreach", i.id, i.account_name)}
+      </div>
+      <h3 style="margin-top:8px">${esc(i.account_name)}</h3>
+      ${i.post_label ? `<div class="muted">${esc(i.post_label)}</div>` : ""}
+      ${i.suggested_comment ? `<div style="margin-top:10px">&ldquo;${esc(i.suggested_comment)}&rdquo;</div>` : ""}
+      <div class="row" style="margin-top:10px">
+        <a class="ghost small" href="${esc(i.post_url)}" target="_blank" rel="noopener">Open post</a>
+        ${i.suggested_comment ? `<button class="ghost small" data-outreach-copy="${i.id}">Copy comment</button>` : ""}
+        ${i.status === "done"
+          ? `<button class="ghost small" data-outreach-undo="${i.id}">Done &#10003; &middot; Undo</button>`
+          : `<button class="primary small" data-outreach-done="${i.id}">Mark done</button>`}
+      </div>
+    </div>`;
+
+  view().innerHTML = `
+    <h2 class="section-title">Community Outreach</h2>
+    <p class="muted" style="margin-bottom:12px">Ten accounts a day, picked by the Community Manager. Copy the comment, tap through to the post, paste it, like the post, then mark it done.</p>
+    ${todays.length ? `<p style="margin-bottom:12px"><strong>${doneCount} of ${todays.length} done today</strong></p>` + todays.map(card).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
+    ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(card).join("") : ""}`;
+
+  const byId = {};
+  rows.forEach((i) => { byId[i.id] = i; });
+  view().querySelectorAll("[data-outreach-copy]").forEach((b) =>
+    b.addEventListener("click", () => copyText(byId[b.dataset.outreachCopy]?.suggested_comment || "", b)));
+  const setStatus = async (id, status) => {
+    const { error } = await supa.from("outreach_items").update({ status }).eq("id", id);
+    if (error) { alert(`That did not save: ${error.message}`); return; }
+    renderOutreach();
+  };
+  view().querySelectorAll("[data-outreach-done]").forEach((b) =>
+    b.addEventListener("click", () => setStatus(b.dataset.outreachDone, "done")));
+  view().querySelectorAll("[data-outreach-undo]").forEach((b) =>
+    b.addEventListener("click", () => setStatus(b.dataset.outreachUndo, "pending")));
+}
+
 async function renderMore() {
   view().innerHTML = `
     <h2 class="section-title">More</h2>
@@ -1558,6 +1624,10 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="updates">
       <span><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
+    <div class="alert-row" data-goto="outreach">
+      <span><strong>Community Outreach</strong><br><span class="muted">Today's 10 accounts to engage with</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>
