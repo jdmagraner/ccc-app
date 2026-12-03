@@ -1136,7 +1136,7 @@ async function renderChat() {
   // Resolve each message's card reference into a real label (what the card
   // actually is) so the chip in the thread says what it points at.
   const refLabels = {};
-  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates", outreach: "outreach" };
+  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates", outreach: "outreach", comment: "outreach" };
   const idsByType = {};
   (msgs || []).forEach((m) => {
     if (m.card_type && m.card_id) {
@@ -1169,6 +1169,10 @@ async function renderChat() {
   if (idsByType.outreach) {
     const { data } = await supa.from("outreach_items").select("id, account_name, platform").in("id", [...idsByType.outreach]);
     (data || []).forEach((o) => { refLabels[o.id] = `Outreach: ${o.account_name} (${o.platform})`; });
+  }
+  if (idsByType.comment) {
+    const { data } = await supa.from("community_comments").select("id, commenter, platform").in("id", [...idsByType.comment]);
+    (data || []).forEach((o) => { refLabels[o.id] = `Comment: ${o.commenter} (${o.platform})`; });
   }
 
   const msgsById = {};
@@ -1455,6 +1459,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-02-community-page", title: "The Community page", date: "Dec 2, 2026",
+    body: "Community Outreach grew into the Community page, the Community Manager's home in the app. At the top: today's counts. Then Needs your review, where comments the manager held back wait with a draft reply and Approve or Skip buttons. Then the latest comments with what the manager did about each one. Your daily outreach 10 are still there underneath." },
   { id: "2026-12-02-community-outreach", title: "Community Outreach, in More", date: "Dec 2, 2026",
     body: "More now has Community Outreach: every morning the Community Manager lines up 10 accounts in our lane, each with a link to a specific post and a suggested comment. Copy the comment, tap through to the post, paste it, like the post, then mark it Done. A few minutes a day of showing up in the community, already picked out for you." },
   { id: "2026-12-02-scheduled-stage", title: "Scheduled shows on the bar", date: "Dec 2, 2026",
@@ -1538,14 +1544,18 @@ async function renderArchived() {
     }));
 }
 
-// Community Outreach (reached from More): the day's 10 accounts for
-// David to engage with himself, prepared each morning by the Community
-// Manager (David, Dec 2, 2026). Each card carries the direct link to
-// the post and the suggested comment with a copy button, so the flow
-// is: copy, tap through, paste, like, mark Done. Pending items from
-// earlier days stay visible underneath so nothing gets lost.
+// Community (reached from More): the Community Manager's home in the
+// app (David, Dec 2, 2026). Top: today's counts, so the state of the
+// whole area reads at a glance. Then the review queue: comments the
+// manager held back, each with its draft reply and Approve / Skip for
+// David (the tap logs an action; the manager sends or closes it on
+// its next check). Then the latest comments with what the manager did
+// about each. Then the day's outreach 10: accounts for David to
+// engage with himself, each with the direct post link and a copyable
+// suggested comment (copy, tap through, paste, like, mark Done).
+// Pending outreach from earlier days stays visible underneath.
 async function renderOutreach() {
-  view().innerHTML = `<h2 class="section-title">Community Outreach</h2><div class="empty">Loading today's list...</div>`;
+  view().innerHTML = `<h2 class="section-title">Community</h2><div class="empty">Loading the community...</div>`;
   const today = addDaysISO(0);
   const weekAgo = addDaysISO(-7);
   const { data: items } = await supa
@@ -1554,10 +1564,60 @@ async function renderOutreach() {
     .gte("day", weekAgo)
     .order("day", { ascending: false })
     .order("created_at", { ascending: true });
+  const { data: comments } = await supa
+    .from("community_comments")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(40);
   const rows = items || [];
+  const comms = comments || [];
   const todays = rows.filter((i) => i.day === today);
   const leftovers = rows.filter((i) => i.day !== today && i.status === "pending");
   const doneCount = todays.filter((i) => i.status === "done").length;
+
+  const isToday = (ts) => new Date(ts).toDateString() === new Date().toDateString();
+  const commsToday = comms.filter((c) => isToday(c.created_at));
+  const held = comms.filter((c) => c.status === "held");
+  const latest = comms.filter((c) => c.status !== "held").slice(0, 15);
+  const repliesToday = commsToday.filter((c) => c.status === "replied").length;
+  const reactionsToday = commsToday.filter((c) => c.reaction && c.reaction !== "none").length;
+  const reactionLabel = (r) => (r === "fire" ? "&#128293; reaction" : r === "heart" ? "&#10084;&#65039; reaction" : r === "like" ? "Liked" : "");
+
+  const heldCard = (c) => `
+    <div class="card">
+      <div class="row between">
+        <span class="pill">${esc(c.platform)}</span>
+        ${talkButton("comment", c.id, c.commenter)}
+      </div>
+      <h3 style="margin-top:8px">${esc(c.commenter)}</h3>
+      ${c.post_label ? `<div class="muted">${esc(c.post_label)}</div>` : ""}
+      <div style="margin-top:8px">&ldquo;${esc(c.comment_text)}&rdquo;</div>
+      ${c.draft_reply ? `<div class="muted" style="margin-top:10px">Draft reply</div><div>&ldquo;${esc(c.draft_reply)}&rdquo;</div>` : ""}
+      ${c.held_reason ? `<div class="muted" style="margin-top:8px">Held: ${esc(c.held_reason)}</div>` : ""}
+      <div class="row" style="margin-top:10px" data-held-actions="${c.id}">
+        <button class="primary small" data-held-approve="${c.id}">Approve and send</button>
+        <button class="ghost small" data-held-skip="${c.id}">Skip</button>
+      </div>
+    </div>`;
+
+  const commentCard = (c) => {
+    const did = [
+      c.reply_text ? `Replied: &ldquo;${esc(c.reply_text)}&rdquo;` : "",
+      reactionLabel(c.reaction),
+      c.status === "ignored" ? "Closed without a reply" : "",
+    ].filter(Boolean).join(" &middot; ");
+    return `
+    <div class="card">
+      <div class="row between">
+        <span class="pill">${esc(c.platform)}</span>
+        ${talkButton("comment", c.id, c.commenter)}
+      </div>
+      <h3 style="margin-top:8px">${esc(c.commenter)}</h3>
+      ${c.post_label ? `<div class="muted">${esc(c.post_label)}</div>` : ""}
+      <div style="margin-top:8px">&ldquo;${esc(c.comment_text)}&rdquo;</div>
+      ${did ? `<div class="muted" style="margin-top:10px">${did}</div>` : ""}
+    </div>`;
+  };
 
   const card = (i) => `
     <div class="card">
@@ -1578,9 +1638,13 @@ async function renderOutreach() {
     </div>`;
 
   view().innerHTML = `
-    <h2 class="section-title">Community Outreach</h2>
-    <p class="muted" style="margin-bottom:12px">Ten accounts a day, picked by the Community Manager. Copy the comment, tap through to the post, paste it, like the post, then mark it done.</p>
-    ${todays.length ? `<p style="margin-bottom:12px"><strong>${doneCount} of ${todays.length} done today</strong></p>` + todays.map(card).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
+    <h2 class="section-title">Community</h2>
+    <p class="muted" style="margin-bottom:12px">Today so far: ${commsToday.length} comments handled &middot; ${repliesToday} replies sent &middot; ${reactionsToday} reactions given${held.length ? ` &middot; <strong>${held.length} waiting on you</strong>` : ""}.</p>
+    ${held.length ? `<h2 class="section-title">Needs your review</h2>` + held.map(heldCard).join("") : ""}
+    ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}
+    <h2 class="section-title">Today's outreach</h2>
+    <p class="muted" style="margin-bottom:12px">Ten accounts a day, picked by the Community Manager. Copy the comment, tap through to the post, paste it, like the post, then mark it done. <strong>${doneCount} of ${todays.length} done today.</strong></p>
+    ${todays.length ? todays.map(card).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
     ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(card).join("") : ""}`;
 
   const byId = {};
@@ -1596,6 +1660,18 @@ async function renderOutreach() {
     b.addEventListener("click", () => setStatus(b.dataset.outreachDone, "done")));
   view().querySelectorAll("[data-outreach-undo]").forEach((b) =>
     b.addEventListener("click", () => setStatus(b.dataset.outreachUndo, "pending")));
+  view().querySelectorAll("[data-held-approve]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await logAction("comment_approve", "comment", b.dataset.heldApprove, null);
+      const wrap = view().querySelector(`[data-held-actions="${b.dataset.heldApprove}"]`);
+      if (wrap) wrap.innerHTML = `<span class="muted">Approved. The Community Manager sends it on the next check.</span>`;
+    }));
+  view().querySelectorAll("[data-held-skip]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await logAction("comment_decline", "comment", b.dataset.heldSkip, null);
+      const wrap = view().querySelector(`[data-held-actions="${b.dataset.heldSkip}"]`);
+      if (wrap) wrap.innerHTML = `<span class="muted">Skipped. The Community Manager will close it on the next check.</span>`;
+    }));
 }
 
 async function renderMore() {
@@ -1627,7 +1703,7 @@ async function renderMore() {
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="outreach">
-      <span><strong>Community Outreach</strong><br><span class="muted">Today's 10 accounts to engage with</span></span>
+      <span><strong>Community</strong><br><span class="muted">Comments, your review queue, and today's outreach</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>
