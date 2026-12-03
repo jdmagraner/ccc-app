@@ -1465,7 +1465,7 @@ async function renderPlan() {
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
   { id: "2026-12-02-muse-in-brother-talk", title: "Muse is in Brother Talk", date: "Dec 2, 2026",
-    body: "Tag @Muse in any Brother Talk message and Muse replies right in the chat, in blue bubbles under the name Muse. Ask a question, request a change, or pull Muse into the conversation without leaving the app." },
+    body: "Tag @Muse in any Brother Talk message and Muse replies right in the chat, in violet bubbles under the name Muse. Ask a question, request a change, or pull Muse into the conversation without leaving the app." },
   { id: "2026-12-02-community-page", title: "The Community page", date: "Dec 2, 2026",
     body: "Community Outreach grew into the Community page, the Community Manager's home in the app. At the top: today's counts. Then Needs your review, where comments the manager held back wait with a draft reply and Approve or Skip buttons. Then the latest comments with what the manager did about each one. Your daily outreach 10 are still there underneath." },
   { id: "2026-12-02-community-outreach", title: "Community Outreach, in More", date: "Dec 2, 2026",
