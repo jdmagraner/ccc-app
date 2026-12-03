@@ -1536,11 +1536,13 @@ async function renderMore() {
   view().innerHTML = `
     <h2 class="section-title">More</h2>
     <div class="card">
-      <h3>Signed in as ${esc(profile?.display_name || session.user.email)}</h3>
-      <div class="muted">${esc(session.user.email)} · ${esc(profile?.role || "member")}</div>
-      <div class="row" style="margin-top:10px">
-        <button class="ghost" id="signout-btn">Sign out</button>
-      </div>
+      <h3>Your profile</h3>
+      <div class="muted">The name shown around the app: in the header, in Brother Talk, and on cards.</div>
+      <form id="setname-form" style="margin-top:10px">
+        <input id="setname-1" type="text" autocomplete="nickname" maxlength="30" value="${esc(profile?.display_name || "")}" placeholder="Your screen name" required>
+        <div style="margin-top:10px"><button type="submit" class="primary small">Save name</button></div>
+      </form>
+      <p id="setname-status" class="muted" role="status"></p>
     </div>
     <div class="alert-row" data-goto="analytics">
       <span><strong>Analytics</strong><br><span class="muted">The detailed numbers behind Home</span></span>
@@ -1581,15 +1583,6 @@ async function renderMore() {
       <p id="notif-status" class="muted" role="status"></p>
     </div>
     <div class="card">
-      <h3>Your profile</h3>
-      <div class="muted">The name shown around the app: in the header, in Brother Talk, and on cards.</div>
-      <form id="setname-form" style="margin-top:10px">
-        <input id="setname-1" type="text" autocomplete="nickname" maxlength="30" value="${esc(profile?.display_name || "")}" placeholder="Your screen name" required>
-        <div style="margin-top:10px"><button type="submit" class="primary small">Save name</button></div>
-      </form>
-      <p id="setname-status" class="muted" role="status"></p>
-    </div>
-    <div class="card">
       <h3>Your password</h3>
       <div class="muted">Set a password so you can sign in without an email link. Use at least 6 characters.</div>
       <form id="setpw-form" style="margin-top:10px">
@@ -1598,6 +1591,13 @@ async function renderMore() {
         <div style="margin-top:10px"><button type="submit" class="primary small">Save password</button></div>
       </form>
       <p id="setpw-status" class="muted" role="status"></p>
+    </div>
+    <div class="card">
+      <h3>Signed in as ${esc(profile?.display_name || session.user.email)}</h3>
+      <div class="muted">${esc(session.user.email)} · ${esc(profile?.role || "member")}</div>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost" id="signout-btn">Sign out</button>
+      </div>
     </div>
     `;
   view().querySelectorAll("[data-theme-set]").forEach((b) => {
