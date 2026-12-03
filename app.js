@@ -12,6 +12,10 @@
 // ===========================================================================
 const SUPABASE_URL = "https://isryysmhmxaurhgjwjdd.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_tda-SDg3tVfXwqyPTzcDGA_YzU51WD1";
+// Muse's own Brother Talk identity (David, Dec 2, 2026): messages from
+// this profile render in Muse's color; tag @Muse in Brother Talk and
+// Muse replies in the chat.
+const MUSE_ID = "5ec08000-cfe9-4561-8818-1764341bb859";
 // ===========================================================================
 
 // Web push: the VAPID public key identifies this app to the push
@@ -1181,6 +1185,7 @@ async function renderChat() {
   $("#msg-list").innerHTML = msgs && msgs.length
     ? msgs.map((m) => {
       const mine = m.sender_id === session.user.id;
+      const isMuse = m.sender_id === MUSE_ID;
       const quoted = m.card_type === "message" && m.card_id ? msgsById[m.card_id] : null;
       return `
       <div class="msg-row ${mine ? "mine" : "theirs"}">
@@ -1188,7 +1193,7 @@ async function renderChat() {
           <button class="msg-act reply" type="button" data-act-reply="${m.id}">Reply</button>
           ${mine ? `<button class="msg-act del" type="button" data-act-del="${m.id}">Delete</button>` : ""}
         </div>
-        <div class="msg ${mine ? "mine" : "theirs"}" id="msg-${m.id}" data-swipe="${m.id}">
+        <div class="msg ${mine ? "mine" : "theirs"}${isMuse ? " Muse" : ""}" id="msg-${m.id}" data-swipe="${m.id}">
           <strong>${esc(m.profiles?.display_name || "…")}</strong>
           <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
           ${m.card_type === "message" ? (quoted
@@ -1459,6 +1464,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-02-muse-in-brother-talk", title: "Muse is in Brother Talk", date: "Dec 2, 2026",
+    body: "Tag @Muse in any Brother Talk message and Muse replies right in the chat, in blue bubbles under the name Muse. Ask a question, request a change, or pull Muse into the conversation without leaving the app." },
   { id: "2026-12-02-community-page", title: "The Community page", date: "Dec 2, 2026",
     body: "Community Outreach grew into the Community page, the Community Manager's home in the app. At the top: today's counts. Then Needs your review, where comments the manager held back wait with a draft reply and Approve or Skip buttons. Then the latest comments with what the manager did about each one. Your daily outreach 10 are still there underneath." },
   { id: "2026-12-02-community-outreach", title: "Community Outreach, in More", date: "Dec 2, 2026",

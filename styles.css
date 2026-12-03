@@ -410,6 +410,17 @@ html[data-theme="light"] .msg.theirs {
   background: rgba(233, 161, 59, 0.2);
   border-color: rgba(176, 124, 32, 0.35);
 }
+.msg.Muse {
+  border-bottom-left-radius: 6px;
+}
+html[data-theme="dark"] .msg.Muse {
+  background: rgba(56, 120, 246, 0.28);
+  border-color: rgba(96, 155, 255, 0.55);
+}
+html[data-theme="light"] .msg.Muse {
+  background: rgba(56, 120, 246, 0.16);
+  border-color: rgba(56, 120, 246, 0.4);
+}
 .msg .ref {
   display: inline-block;
   font-size: 0.75rem;
