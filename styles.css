@@ -516,6 +516,19 @@ button.ref {
   display: flex;
   gap: 6px;
   z-index: 0;
+  /* Hidden until a swipe reveals it: the tray sits in the open space
+     beside a bubble, so leaving it visible puts a tappable Reply
+     panel next to every message while scrolling. */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease, visibility 0.15s;
+}
+.msg-row.swiping .msg-actions,
+.msg-row.open .msg-actions {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 .msg-act {
   border: 1px solid var(--border);

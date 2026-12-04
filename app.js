@@ -1587,7 +1587,7 @@ async function renderChat() {
   // Delete on your own), like a regular chat app. Works with a mouse drag
   // too. Tapping the revealed button does the action; nothing fires from
   // the swipe alone, so the two options never get confused.
-  const closeSwipe = (el) => { el.style.transition = "transform 0.18s ease"; el.style.transform = ""; };
+  const closeSwipe = (el) => { el.style.transition = "transform 0.18s ease"; el.style.transform = ""; el.parentElement?.classList.remove("swiping", "open"); };
   const deleteMessage = async (id) => {
     if (!confirm("Delete this message?")) return;
     await supa.from("messages").delete().eq("id", id);
@@ -1624,6 +1624,7 @@ async function renderChat() {
       if (!decided && Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { active = false; closeSwipe(el); return; }
       if (Math.abs(mx) > 6) decided = true;
       if (!decided) return;
+      el.parentElement?.classList.add("swiping");
       dx = Math.min(0, Math.max(-width, mx));
       el.style.transform = `translateX(${dx}px)`;
     });
@@ -1631,8 +1632,10 @@ async function renderChat() {
       if (!active) return;
       active = false;
       el.style.transition = "transform 0.18s ease";
-      if (wasOpen && dx === 0) { el.style.transform = ""; return; }
-      el.style.transform = dx < -40 ? `translateX(${-width}px)` : "";
+      el.parentElement?.classList.remove("swiping");
+      if (wasOpen && dx === 0) { el.style.transform = ""; el.parentElement?.classList.remove("open"); return; }
+      if (dx < -40) { el.style.transform = `translateX(${-width}px)`; el.parentElement?.classList.add("open"); }
+      else { el.style.transform = ""; el.parentElement?.classList.remove("open"); }
     };
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
@@ -1839,6 +1842,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-reply-on-swipe", title: "Reply hides until you swipe", date: "Dec 4, 2026",
+    body: "In Brother Talk, the Reply button no longer sits next to every message, where it was easy to tap by accident while scrolling. It stays hidden and only appears when you swipe a message to the left. Delete on your own messages works the same way." },
   { id: "2026-12-04-no-request-on-review", title: "Fixed: Request clip on review cards", date: "Dec 4, 2026",
     body: "The Request clip button no longer shows on a card that already has a clip, so a card in Clip review keeps just its review buttons. Tapping it used to risk resetting the card back to the start; now the button only appears on empty slots that still need a clip requested." },
   { id: "2026-12-04-tasks-today-tomorrow", title: "Tasks is just today and tomorrow", date: "Dec 4, 2026",
