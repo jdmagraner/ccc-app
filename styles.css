@@ -435,6 +435,51 @@ html[data-theme="light"] .msg {
   display: flex;
   flex-direction: column;
 }
+/* Reactions (David, Dec 4, 2026): chips under a bubble show who
+   reacted with what; double-tap hearts, press and hold picks. */
+.reacts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.react-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.react-chip.mine { border-color: var(--accent); background: rgba(227, 50, 36, 0.18); }
+html[data-theme="light"] .react-chip.mine { background: rgba(37, 99, 235, 0.15); }
+.react-picker {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 6px 8px;
+  box-shadow: var(--shadow);
+}
+.react-picker.hidden { display: none; }
+.react-opt {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font-size: 1.45rem;
+  line-height: 1;
+  padding: 5px 6px;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.react-opt:active { background: var(--surface-muted); }
 /* Chat timestamps: small and quiet, next to the name (David, Dec 4,
    2026: the full date-and-seconds stamp looked cramped). */
 .msg-time {

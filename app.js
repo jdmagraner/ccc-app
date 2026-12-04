@@ -49,6 +49,8 @@ let profile = null;
 let currentTab = "home";
 let pendingCardRef = null; // { card_type, card_id, label } set by a talk button
 let pendingReply = null; // { id, name, snippet } set by a message's Reply action
+let chatRestoreScroll = null; // list scroll to restore after a reaction re-render
+const REACTION_EMOJIS = ["❤️", "👍", "🔥", "🙏", "😂", "😮"];
 
 const $ = (sel) => document.querySelector(sel);
 const view = () => $("#view");
@@ -1576,7 +1578,10 @@ async function renderChat() {
     <form id="msg-form" class="row">
       <textarea id="msg-body" rows="2" placeholder="Message…"></textarea>
       <button class="primary" type="submit">Send</button>
-    </form>`;
+    </form>
+    <div id="react-picker" class="react-picker hidden">
+      ${REACTION_EMOJIS.map((e) => `<button type="button" class="react-opt" data-emoji="${e}">${e}</button>`).join("")}
+    </div>`;
 
   if (pendingCardRef) {
     $("#ref-chip").innerHTML = `
@@ -1601,6 +1606,19 @@ async function renderChat() {
     .select("*, profiles(display_name, avatar_data)")
     .order("created_at", { ascending: true })
     .limit(200);
+
+  // Reactions (David, Dec 4, 2026): grouped per message, per emoji,
+  // with counts and whether the signed-in user picked it.
+  const { data: reactRows } = await supa
+    .from("message_reactions")
+    .select("message_id, user_id, emoji");
+  const reactsByMsg = {};
+  (reactRows || []).forEach((r) => {
+    const byEmoji = reactsByMsg[r.message_id] || (reactsByMsg[r.message_id] = {});
+    const slot = byEmoji[r.emoji] || (byEmoji[r.emoji] = { count: 0, mine: false });
+    slot.count += 1;
+    if (r.user_id === session.user.id) slot.mine = true;
+  });
 
   // Resolve each message's card reference into a real label (what the card
   // actually is) so the chip in the thread says what it points at.
@@ -1668,6 +1686,8 @@ async function renderChat() {
           ${m.card_type && m.card_type !== "message" ? (refLabels[m.card_id]
             ? `<button class="ref" type="button" data-refjump="${refTabs[m.card_type] || "home"}">Re: ${esc(refLabels[m.card_id])}</button>`
             : `<span class="ref">Re: ${esc(m.card_type)}</span>`) : ""}
+          ${reactsByMsg[m.id] ? `<div class="reacts">${Object.entries(reactsByMsg[m.id]).map(([emoji, s]) =>
+            `<button type="button" class="react-chip${s.mine ? " mine" : ""}" data-react="${m.id}|${emoji}">${emoji}<span>${s.count}</span></button>`).join("")}</div>` : ""}
         </div>
       </div>`;
     }).join("")
@@ -1731,6 +1751,71 @@ async function renderChat() {
     el.addEventListener("pointercancel", end);
   });
 
+  // Reactions: double-tap a bubble to heart it, press and hold for
+  // the picker, tap a chip to toggle yours (David, Dec 4, 2026).
+  const toggleReaction = async (messageId, emoji) => {
+    const mine = (reactRows || []).some((r) =>
+      r.message_id === messageId && r.user_id === session.user.id && r.emoji === emoji);
+    if (mine) {
+      await supa.from("message_reactions").delete()
+        .eq("message_id", messageId).eq("user_id", session.user.id).eq("emoji", emoji);
+    } else {
+      await supa.from("message_reactions").insert({
+        message_id: messageId, user_id: session.user.id, emoji,
+      });
+    }
+    const list = $("#msg-list");
+    chatRestoreScroll = list ? list.scrollTop : null;
+    renderChat();
+  };
+  document.querySelectorAll("#msg-list [data-react]").forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const [mid, emoji] = b.dataset.react.split("|");
+      toggleReaction(mid, emoji);
+    }));
+
+  const picker = $("#react-picker");
+  let pickerTarget = null;
+  const openPicker = (messageId) => {
+    pickerTarget = messageId;
+    picker?.classList.remove("hidden");
+  };
+  const closePicker = () => { pickerTarget = null; picker?.classList.add("hidden"); };
+  picker?.querySelectorAll("[data-emoji]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const mid = pickerTarget;
+      closePicker();
+      if (mid) toggleReaction(mid, b.dataset.emoji);
+    }));
+  document.addEventListener("pointerdown", (e) => {
+    if (pickerTarget && !e.target.closest?.("#react-picker") && !e.target.closest?.("[data-swipe]")) closePicker();
+  });
+
+  document.querySelectorAll("#msg-list [data-swipe]").forEach((el) => {
+    const mid = el.dataset.swipe;
+    let lastTapAt = 0, pressTimer = null, sx = 0, sy = 0, moved = false;
+    el.addEventListener("pointerdown", (e) => {
+      sx = e.clientX; sy = e.clientY; moved = false;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => { if (!moved) { closeSwipe(el); openPicker(mid); } }, 480);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8) {
+        moved = true;
+        clearTimeout(pressTimer);
+      }
+    });
+    el.addEventListener("pointerup", () => {
+      clearTimeout(pressTimer);
+      if (moved) { lastTapAt = 0; return; }
+      const now = Date.now();
+      if (now - lastTapAt < 320) { lastTapAt = 0; toggleReaction(mid, "❤️"); }
+      else lastTapAt = now;
+    });
+    el.addEventListener("pointercancel", () => clearTimeout(pressTimer));
+  });
+
   $("#msg-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const body = $("#msg-body").value.trim();
@@ -1751,7 +1836,14 @@ async function renderChat() {
   // box, and the message list scrolls on its own inside the fixed
   // screen (see main.chat-mode in styles.css).
   const list = $("#msg-list");
-  if (list) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+  if (list) requestAnimationFrame(() => {
+    if (chatRestoreScroll !== null) {
+      list.scrollTop = chatRestoreScroll;
+      chatRestoreScroll = null;
+    } else {
+      list.scrollTop = list.scrollHeight;
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1939,6 +2031,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-reactions", title: "Reactions in Brother Talk", date: "Dec 4, 2026",
+    body: "You can react to messages now. Double-tap a message bubble to heart it, or press and hold a bubble to pick from ❤️ 👍 🔥 🙏 😂 😮. Reactions show as small chips under the message with a count, and tapping a chip adds or removes yours." },
   { id: "2026-12-04-chat-no-ptr", title: "Scrolling chat no longer triggers a refresh", date: "Dec 4, 2026",
     body: "In Brother Talk, scrolling up to read older messages no longer gets mistaken for a pull-to-refresh. The message list handles its own scrolling now; pull-to-refresh still works on the other screens." },
   { id: "2026-12-04-chat-like-messaging", title: "Brother Talk works like a messaging app", date: "Dec 4, 2026",
