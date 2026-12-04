@@ -661,8 +661,8 @@ function editBubble(c) {
   if (!edits.length) return "";
   const last = edits[0];
   return `<button class="edit-bubble" data-edit-history="${c.id}" title="See all edits for this clip">
-      ${avatarHTML(last._actorName, last._actorAvatar, "sm")}
-      <span>Last edit: ${esc(last._actorName || "Someone")}</span>
+      ${avatarHTML(last._actorName, last._actorAvatar, "lg")}
+      <span class="eb-time">${esc(fmtEditTime(last.created_at))}</span>
       <span class="eb-note">${esc(last.body || "")}</span>
       ${edits.length > 1 ? `<span class="edit-count">${edits.length}</span>` : ""}
     </button>`;
@@ -1842,6 +1842,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-edit-bubble-cleaner", title: "Cleaner edit bubble", date: "Dec 4, 2026",
+    body: "The edit bubble on clip cards no longer spells out a name in text. The profile picture is bigger and says who it was, and the bubble now shows when that edit was posted, next to the note." },
   { id: "2026-12-04-reply-on-swipe", title: "Reply hides until you swipe", date: "Dec 4, 2026",
     body: "In Brother Talk, the Reply button no longer sits next to every message, where it was easy to tap by accident while scrolling. It stays hidden and only appears when you swipe a message to the left. Delete on your own messages works the same way." },
   { id: "2026-12-04-no-request-on-review", title: "Fixed: Request clip on review cards", date: "Dec 4, 2026",
