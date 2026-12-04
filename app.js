@@ -494,6 +494,13 @@ function statusBar(clip, slot) {
     if (i === 5 && clip.status === "approved") {
       return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once you have scheduled this post yourself">Scheduled</button>`;
     }
+    // Approve from the status bar (David, Dec 3, 2026): the big Approve
+    // button is gone; tapping the Approved stage on a clip in review
+    // approves it, the same pattern as the Scheduled tap. While an
+    // edit is pending (rebuilding), the stage stays a plain label.
+    if (i === 4 && clip.status === "ready" && !pendingEdit(clip._edits || [], clip)) {
+      return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this clip">Approved</button>`;
+    }
     return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
   }).join("")}</div>`;
 }
@@ -691,9 +698,8 @@ function slotCard(s, clip) {
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
         </div>` : ""}
-      ${clip && clip.status === "ready" ? `
+      ${clip && clip.status === "ready" && !pendingEdit(clip._edits || [], clip) ? `
         <div class="row" style="margin-top:10px">
-          <button class="primary" data-approve="${clip.id}">Approve</button>
           <button class="ghost" data-edit="${clip.id}">Edit</button>
         </div>
         <div id="edit-${clip.id}"></div>` : ""}
@@ -870,9 +876,8 @@ async function clipCard(c) {
       ${video}
       ${downloadRow(c)}
       ${copyRow(c)}
-      ${c.status === "ready" ? `
+      ${c.status === "ready" && !pendingEdit(c._edits || [], c) ? `
         <div class="row" style="margin-top:10px">
-          <button class="primary" data-approve="${c.id}">Approve</button>
           <button class="ghost" data-edit="${c.id}">Edit</button>
         </div>
         <div id="edit-${c.id}"></div>` : ""}
@@ -1025,6 +1030,13 @@ document.addEventListener("click", async (e) => {
         <textarea id="note-${edit.dataset.edit}" rows="2" placeholder="What should change?"></textarea>
         <button class="primary" data-send-edit="${edit.dataset.edit}">Send note to Muse</button>
       </div>`;
+  }
+  const approveStage = e.target.closest("[data-approve-stage]");
+  if (approveStage) {
+    const id = approveStage.dataset.approveStage;
+    await supa.from("clips").update({ status: "approved" }).eq("id", id);
+    await logAction("approve", "clip", id, "Approved by tapping the Approved stage on the status bar.");
+    renderTab(currentTab);
   }
   const markScheduled = e.target.closest("[data-mark-scheduled]");
   if (markScheduled) {
@@ -1628,6 +1640,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-approve-stage-tap", title: "Approve from the status bar, roomier edit bubble", date: "Dec 3, 2026",
+    body: "The big Approve button is gone. To approve a clip in review, tap the Approved bubble on its status bar, the same way the Scheduled bubble works. The Last edit bubble now takes the full width of the card so the note is easy to read, and while a clip is rebuilding, the Edit button steps aside until the new version lands." },
   { id: "2026-12-03-self-schedule-tap", title: "Tap Scheduled when you schedule a clip", date: "Dec 3, 2026",
     body: "Since you schedule the TikTok posts yourselves for now, the Scheduled step on an approved clip's status bar is now a button with a dashed outline. Tap it right after you schedule the post in TikTok Studio and the card registers as Scheduled. Muse then double-checks the post went live at its slot time and moves the card to Posted." },
   { id: "2026-12-03-alert-deep-links-ptr", title: "Alerts land on the exact card, and pull to refresh", date: "Dec 3, 2026",
