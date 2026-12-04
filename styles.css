@@ -356,6 +356,10 @@ textarea, input[type="text"], input[type="password"] {
    scrolls to its exact card and flashes its outline. */
 .card.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Tappable Scheduled stage (David, Dec 3, 2026): dashed outline so it
+   reads as a button waiting to be tapped, not a reached stage. */
+.stage-tap { font: inherit; cursor: pointer; border: 1px dashed var(--border-strong); }
+
 /* Pull-to-refresh indicator (David, Dec 3, 2026). */
 #ptr-indicator {
   position: fixed; top: 0; left: 50%; z-index: 300;
