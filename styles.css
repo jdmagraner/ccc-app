@@ -498,7 +498,7 @@ main.chat-mode {
   flex-direction: column;
   height: calc(100dvh - 56px);
   box-sizing: border-box;
-  padding-bottom: 84px; /* clear the fixed dock */
+  padding-bottom: 100px; /* clear the fixed dock, with margin */
   overflow: hidden;
 }
 main.chat-mode .section-title { flex: 0 0 auto; }
@@ -511,7 +511,16 @@ main.chat-mode #msg-list {
   overscroll-behavior: contain; /* the list's scroll never chains to the page */
   padding: 2px 2px 6px;
 }
-main.chat-mode #msg-form { flex: 0 0 auto; margin-top: 8px; }
+main.chat-mode #msg-form {
+  flex: 0 0 auto;
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: nowrap; /* Send stays beside the box, never wraps below it */
+  align-items: flex-end;
+  gap: 8px;
+}
+main.chat-mode #msg-form textarea { flex: 1 1 auto; min-width: 0; }
+main.chat-mode #msg-form button { flex: 0 0 auto; }
 .msg {
   max-width: 82%;
   padding: 9px 12px;
