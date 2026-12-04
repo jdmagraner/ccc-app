@@ -880,23 +880,38 @@ async function renderHome() {
     ${linkTiles(STREAM_LINKS)}`;
 
   // Alerts: clips waiting on approval, open decisions, missed slots today.
+  // Sorted by when each one needs David (David, Dec 4, 2026): soonest on
+  // top. A ready clip sorts by its slot's scheduled time, a missed slot by
+  // its own time, a decision by when it was created.
   const alerts = [];
+  const whenOf = (iso) => {
+    const t = iso ? Date.parse(iso) : NaN;
+    return Number.isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
+  };
   const { data: ready } = await supa
-    .from("clips").select("id, title").eq("status", "ready");
+    .from("clips").select("id, title, slot_id").eq("status", "ready");
+  const slotTimes = {};
+  const readySlotIds = [...new Set((ready || []).map((c) => c.slot_id).filter(Boolean))];
+  if (readySlotIds.length) {
+    const { data: rslots } = await supa
+      .from("slots").select("id, scheduled_at").in("id", readySlotIds);
+    for (const s of rslots || []) slotTimes[s.id] = s.scheduled_at;
+  }
   for (const c of ready || []) {
-    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, text: `Ready for your approval: ${c.title}` });
+    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
   }
   const { data: openDecisions } = await supa
-    .from("decisions").select("id, title, status").in("status", ["pending", "recorded"]);
+    .from("decisions").select("id, title, status, created_at").in("status", ["pending", "recorded"]);
   for (const d of openDecisions || []) {
-    alerts.push({ tab: "decisions", target: `card-decision-${d.id}`, text: `Decision ${d.status}: ${d.title}` });
+    alerts.push({ tab: "decisions", target: `card-decision-${d.id}`, when: whenOf(d.created_at), text: `Decision ${d.status}: ${d.title}` });
   }
   const { data: missed } = await supa
-    .from("slots").select("id, time_label, songs(title)")
+    .from("slots").select("id, time_label, scheduled_at, songs(title)")
     .eq("slot_date", todayISO()).eq("status", "missed");
   for (const s of missed || []) {
-    alerts.push({ tab: "calendar", target: `card-slot-${s.id}`, text: `Missed today: ${s.time_label || ""} ${s.songs?.title || "slot"}` });
+    alerts.push({ tab: "calendar", target: `card-slot-${s.id}`, when: whenOf(s.scheduled_at), text: `Missed today: ${s.time_label || ""} ${s.songs?.title || "slot"}` });
   }
+  alerts.sort((a, b) => a.when - b.when);
   $("#home-alerts").innerHTML = alerts.length
     ? alerts.map((a) => `
       <div class="alert-row" data-goto="${a.tab}"${a.target ? ` data-goto-target="${a.target}"` : ""}>
@@ -1739,6 +1754,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-home-alerts-sorted", title: "Home alerts in time order", date: "Dec 4, 2026",
+    body: "The alerts on Home are now sorted by when they need you: the soonest slot on top, later ones below, by date and time. Work the list top to bottom and you are working in priority order." },
   { id: "2026-12-04-profile-pictures", title: "Profile pictures", date: "Dec 4, 2026",
     body: "In More > Your profile you can now upload a picture, a photo or a GIF. It shows next to your name in the header, beside your messages in Brother Talk, and on edit bubbles and decision cards, anywhere your name or colored circle showed before." },
   { id: "2026-12-04-clip-thumbnails", title: "Thumbnails on every clip", date: "Dec 4, 2026",
