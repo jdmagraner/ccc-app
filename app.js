@@ -485,8 +485,17 @@ function stageIndex(clip, slot) {
 
 function statusBar(clip, slot) {
   const idx = stageIndex(clip, slot);
-  return `<div class="status-bar">${STAGES.map((label, i) =>
-    `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`).join("")}</div>`;
+  return `<div class="status-bar">${STAGES.map((label, i) => {
+    // Self-schedule tap (David, Dec 3, 2026): while David schedules
+    // TikTok posts himself, the Scheduled stage on an approved clip is
+    // a button. He taps it right after scheduling in TikTok Studio and
+    // the app registers the clip as scheduled; Muse then verifies the
+    // post went live at its slot time and moves it to Posted.
+    if (i === 5 && clip.status === "approved") {
+      return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once you have scheduled this post yourself">Scheduled</button>`;
+    }
+    return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
+  }).join("")}</div>`;
 }
 
 // One clips query per render, keyed by slot_id (newest clip per slot),
@@ -1018,6 +1027,13 @@ document.addEventListener("click", async (e) => {
         <textarea id="note-${edit.dataset.edit}" rows="2" placeholder="What should change?"></textarea>
         <button class="primary" data-send-edit="${edit.dataset.edit}">Send note to Muse</button>
       </div>`;
+  }
+  const markScheduled = e.target.closest("[data-mark-scheduled]");
+  if (markScheduled) {
+    const id = markScheduled.dataset.markScheduled;
+    await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
+    await logAction("scheduled", "clip", id, "Marked scheduled by tap in the app (self-scheduled in TikTok Studio).");
+    renderTab(currentTab);
   }
   const sendEdit = e.target.closest("[data-send-edit]");
   if (sendEdit) {
@@ -1614,6 +1630,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-self-schedule-tap", title: "Tap Scheduled when you schedule a clip", date: "Dec 3, 2026",
+    body: "Since you schedule the TikTok posts yourselves for now, the Scheduled step on an approved clip's status bar is now a button with a dashed outline. Tap it right after you schedule the post in TikTok Studio and the card registers as Scheduled. Muse then double-checks the post went live at its slot time and moves the card to Posted." },
   { id: "2026-12-03-alert-deep-links-ptr", title: "Alerts land on the exact card, and pull to refresh", date: "Dec 3, 2026",
     body: "Tapping a Home alert now takes you straight to the exact card it names, the right day and the right clip, and flashes its outline so you see where you landed. And on every tab, pull down from the top of the screen to refresh that page, just like other apps." },
   { id: "2026-12-03-edit-history", title: "Edit history on every clip", date: "Dec 3, 2026",
