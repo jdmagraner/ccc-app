@@ -403,6 +403,11 @@ const clipsCache = {}; // clip id -> clip row, for the copy buttons
 // himself.
 function copyRow(c) {
   if (!c.caption && !c.pinned_comment) return "";
+  // Clean card while building (David, Dec 3, 2026): no buttons at all
+  // until the clip is back. Copy buttons return with the ready clip
+  // and stay through approved, scheduled, and posted.
+  if (pendingEdit(c)) return "";
+  if (!["ready", "approved", "scheduled", "posted"].includes(c.status)) return "";
   return `
       <div class="row" style="margin-top:10px">
         ${c.caption ? `<button class="ghost small" data-copy="caption" data-clip="${c.id}">Copy caption</button>` : ""}
@@ -700,7 +705,7 @@ function slotCard(s, clip) {
         </div>` : ""}
       ${clip && clip.status === "ready" && !pendingEdit(clip._edits || [], clip) ? `
         <div class="row" style="margin-top:10px">
-          <button class="ghost" data-edit="${clip.id}">Edit</button>
+          <button class="ghost small icon-btn" data-edit="${clip.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         </div>
         <div id="edit-${clip.id}"></div>` : ""}
     </div>`;
@@ -878,7 +883,7 @@ async function clipCard(c) {
       ${copyRow(c)}
       ${c.status === "ready" && !pendingEdit(c._edits || [], c) ? `
         <div class="row" style="margin-top:10px">
-          <button class="ghost" data-edit="${c.id}">Edit</button>
+          <button class="ghost small icon-btn" data-edit="${c.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         </div>
         <div id="edit-${c.id}"></div>` : ""}
     </div>`;
@@ -1640,6 +1645,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-clean-building-card", title: "Clean cards while a clip builds", date: "Dec 3, 2026",
+    body: "While a clip is building or rebuilding, its card stays clean: just the blue Rebuilding note and the Last edit bubble, no buttons. When the clip comes back, the Copy caption and Copy pinned comment buttons return, the Approved bubble on the status bar lights up for approval, and Edit is now a small pencil button." },
   { id: "2026-12-03-approve-stage-tap", title: "Approve from the status bar, roomier edit bubble", date: "Dec 3, 2026",
     body: "The big Approve button is gone. To approve a clip in review, tap the Approved bubble on its status bar, the same way the Scheduled bubble works. The Last edit bubble now takes the full width of the card so the note is easy to read, and while a clip is rebuilding, the Edit button steps aside until the new version lands." },
   { id: "2026-12-03-self-schedule-tap", title: "Tap Scheduled when you schedule a clip", date: "Dec 3, 2026",
