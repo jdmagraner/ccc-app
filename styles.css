@@ -435,6 +435,37 @@ html[data-theme="light"] .msg {
   display: flex;
   flex-direction: column;
 }
+/* Chat timestamps: small and quiet, next to the name (David, Dec 4,
+   2026: the full date-and-seconds stamp looked cramped). */
+.msg-time {
+  font-size: 0.68rem;
+  color: var(--muted);
+  opacity: 0.8;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+/* Fixed chat screen (David, Dec 4, 2026): like a messaging app, the
+   Chat tab fills the screen under the app bar, the message list
+   scrolls inside it, and the input box stays pinned at the bottom
+   above the dock. Opening Chat lands at the newest message. */
+main.chat-mode {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 56px);
+  box-sizing: border-box;
+  padding-bottom: 84px; /* clear the fixed dock */
+  overflow: hidden;
+}
+main.chat-mode .section-title { flex: 0 0 auto; }
+main.chat-mode #ref-chip, main.chat-mode #reply-chip { flex: 0 0 auto; }
+main.chat-mode #msg-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 6px;
+}
+main.chat-mode #msg-form { flex: 0 0 auto; margin-top: 8px; }
 .msg {
   max-width: 82%;
   padding: 9px 12px;

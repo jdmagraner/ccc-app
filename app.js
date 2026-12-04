@@ -430,6 +430,9 @@ function renderTab(tab) {
     v.classList.add(ni > oi ? "tab-anim-next" : "tab-anim-prev");
   }
   currentTab = tab;
+  // Chat gets the fixed messaging layout (list scrolls inside, input
+  // pinned at the bottom); every other tab scrolls as a page.
+  view().classList.toggle("chat-mode", tab === "chat");
   document.querySelectorAll(".dock-btn").forEach((b) =>
     b.classList.toggle("active", b.dataset.tab === tab)
   );
@@ -708,6 +711,17 @@ function fmtEditTime(iso) {
   const d = new Date(iso);
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
     " · " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+// Chat timestamps (David, Dec 4, 2026): short and small. Today shows
+// just the time; older days add the date. No seconds, no year.
+function fmtMsgTime(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return sameDay ? time : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " · " + time;
 }
 
 // Buttons match the stage (David, Dec 3, 2026): an edit is "pending"
@@ -1642,7 +1656,7 @@ async function renderChat() {
         </div>
         <div class="msg ${mine ? "mine" : "theirs"}${isMuse ? " Muse" : ""}" id="msg-${m.id}" data-swipe="${m.id}">
           <span class="msg-head">${avatarHTML(m.profiles?.display_name, m.profiles?.avatar_data, "md")}<strong>${esc(m.profiles?.display_name || "…")}</strong></span>
-          <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
+          <span class="msg-time">${esc(fmtMsgTime(m.created_at))}</span>
           ${m.card_type === "message" ? (quoted
             ? `<button class="quote" type="button" data-quotejump="${quoted.id}"><strong>${esc(quoted.profiles?.display_name || "…")}</strong> · ${esc(quoted.body.slice(0, 80))}</button>`
             : `<div class="quote">Original message deleted</div>`) : ""}
@@ -1727,6 +1741,13 @@ async function renderChat() {
     pendingReply = null;
     renderChat();
   });
+
+  // Land at the newest message, like every messaging app (David,
+  // Dec 4, 2026): the chat screen opens at the bottom, by the input
+  // box, and the message list scrolls on its own inside the fixed
+  // screen (see main.chat-mode in styles.css).
+  const list = $("#msg-list");
+  if (list) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
 }
 
 // ---------------------------------------------------------------------------
@@ -1914,6 +1935,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-chat-like-messaging", title: "Brother Talk works like a messaging app", date: "Dec 4, 2026",
+    body: "The Chat screen is now fixed like a regular messaging app: it opens at the newest message, the messages scroll inside the screen, and the input box stays pinned at the bottom. The timestamps on messages are smaller and shorter too, just the time for today and the date plus time for older days, so the name line no longer looks cramped." },
   { id: "2026-12-04-stay-in-place", title: "The app keeps your place", date: "Dec 4, 2026",
     body: "Three fixes in one. Tapping a Home alert or a notification now waits for the card and lands on the exact card it names, checking the Calendar too when the clip is further out than tomorrow. Pulling down to refresh reloads the app but brings you back to the same tab you were on. And acting on a clip card, requesting, adding an edit, or tapping Approve or Scheduled on the status bar, now keeps you right where you were on the page instead of jumping to the top." },
   { id: "2026-12-04-edit-bubble-cleaner", title: "Cleaner edit bubble", date: "Dec 4, 2026",
