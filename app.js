@@ -1084,6 +1084,10 @@ async function renderAnalytics() {
 async function renderClips() {
   view().innerHTML = `<h2 class="section-title">Tasks</h2>
     <div class="muted" style="margin-bottom:8px">Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day.</div>
+    <div class="row" style="gap:8px; margin-bottom:12px">
+      <button class="primary" id="jump-clips" style="flex:1">Clips</button>
+      <button class="ghost" id="jump-outreach" style="flex:1">Outreach</button>
+    </div>
     <div id="clip-days" class="swipe"></div>
     <div id="clip-extra"></div>
     <div id="task-outreach"></div>`;
@@ -1122,15 +1126,23 @@ async function renderClips() {
       `<h2 class="section-title">Also in progress</h2>` + cards.join("");
   }
 
+  // Top jump buttons (David, Dec 4, 2026): decide right at the top,
+  // clips or outreach, and land straight on that section.
+  const jc = $("#jump-clips");
+  if (jc) jc.addEventListener("click", () => $("#clip-days")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const jo = $("#jump-outreach");
+  if (jo) jo.addEventListener("click", () => $("#task-outreach")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+
   // Outreach at the bottom of Tasks (David, Dec 4, 2026): today's list
   // plus anything still pending from earlier days, so nothing hides in
   // the Community page. Same cards and buttons as the Community page.
-  const { html, rows } = await tasksOutreachSection();
+  const { html, rows, openCount } = await tasksOutreachSection();
   const outEl = $("#task-outreach");
   if (outEl) {
     outEl.innerHTML = html;
     wireOutreachButtons(rows, () => renderTab(currentTab));
   }
+  if (jo) jo.textContent = openCount ? `Outreach · ${openCount} open` : "Outreach · all done";
 }
 
 // Shared outreach card, used by the Community page and the Tasks tab.
@@ -1175,7 +1187,7 @@ async function tasksOutreachSection() {
     <p class="muted" style="margin-bottom:12px">Copy the comment, tap through to the post, paste it, like the post, then mark it done. <strong>${doneCount} of ${todays.length} done today${leftovers.length ? ` &middot; ${leftovers.length} still open from earlier days` : ""}.</strong>${openCount === 0 && todays.length ? " All outreach is done." : ""}</p>
     ${todays.length ? todays.map(outreachCard).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
     ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(outreachCard).join("") : ""}`;
-  return { html, rows };
+  return { html, rows, openCount };
 }
 
 // Copy / Mark done / Undo wiring for outreach cards in the current view.
@@ -1828,7 +1840,7 @@ async function renderPlan() {
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
   { id: "2026-12-04-tasks-tab", title: "Clips is now Tasks", date: "Dec 4, 2026",
-    body: "The Clips tab is now Tasks. Up top: the clips for today and tomorrow, the ones that need your approval. At the bottom: your outreach, today's ten plus anything still open from earlier days, so nothing hides in the Community page. When the clips and the outreach are both clear, you are done for the day. The Calendar is still there as the backup view." },
+    body: "The Clips tab is now Tasks. Two buttons at the very top let you jump straight to the clips or straight to the outreach. The clips are today and tomorrow, the ones that need your approval. The outreach is today's ten plus anything still open from earlier days, so nothing hides in the Community page. When the clips and the outreach are both clear, you are done for the day. The Calendar is still there as the backup view." },
   { id: "2026-12-04-home-alerts-sorted", title: "Home alerts in time order", date: "Dec 4, 2026",
     body: "The alerts on Home are now sorted by when they need you: the soonest slot on top, later ones below, by date and time. Work the list top to bottom and you are working in priority order." },
   { id: "2026-12-04-profile-pictures", title: "Profile pictures", date: "Dec 4, 2026",
