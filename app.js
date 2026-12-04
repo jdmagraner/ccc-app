@@ -408,6 +408,14 @@ function copyRow(c) {
   // and stay through approved, scheduled, and posted.
   if (pendingEdit(c)) return "";
   if (!["ready", "approved", "scheduled", "posted"].includes(c.status)) return "";
+  // Posted stage: the caption already went out with the post, so only
+  // Copy pinned comment stays (David, Dec 3, 2026).
+  if (c.status === "posted") {
+    return c.pinned_comment ? `
+      <div class="row" style="margin-top:10px">
+        <button class="ghost small" data-copy="pin" data-clip="${c.id}">Copy pinned comment</button>
+      </div>` : "";
+  }
   return `
       <div class="row" style="margin-top:10px">
         ${c.caption ? `<button class="ghost small" data-copy="caption" data-clip="${c.id}">Copy caption</button>` : ""}
@@ -595,9 +603,15 @@ function editBubble(c) {
 }
 
 function downloadRow(c) {
-  // Posted is the final stage: the card keeps only its Copy buttons
-  // (copyRow below). No download, no Rebuilding pill, no edit bubble.
-  if (c.status === "posted") return "";
+  // Posted is the final stage (David, Dec 3, 2026): the card keeps
+  // only Download clip and Copy pinned comment (copyRow below). No
+  // Copy caption, no Rebuilding pill, no edit bubble.
+  if (c.status === "posted") {
+    return c._downloadUrl ? `
+    <div class="dl-row">
+      <a class="btn ghost" href="${c._downloadUrl}">Download clip</a>
+    </div>` : "";
+  }
   const pend = pendingEdit(c);
   const canDownload = !!c._downloadUrl && !pend &&
     ["ready", "approved", "scheduled"].includes(c.status);
@@ -1656,7 +1670,7 @@ async function renderPlan() {
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
   { id: "2026-12-03-buttons-match-stage", title: "Card buttons now match the stage", date: "Dec 3, 2026",
-    body: "Each clip card now shows only what its stage needs. While a clip is building, there is no Edit button, so two edits can never pile up on the same clip. And once a post is live, its card keeps just the Copy caption and Copy pinned comment buttons: the Rebuilding note, the Last edit bubble, and Download are gone, because that stage is done." },
+    body: "Each clip card now shows only what its stage needs. While a clip is building, there is no Edit button, so two edits can never pile up on the same clip. And once a post is live, its card keeps just Download clip and Copy pinned comment: Copy caption, the Rebuilding note, and the Last edit bubble are gone, because that stage is done." },
   { id: "2026-12-03-clean-building-card", title: "Clean cards while a clip builds", date: "Dec 3, 2026",
     body: "While a clip is building or rebuilding, its card stays clean: just the blue Rebuilding note and the Last edit bubble, no buttons. When the clip comes back, the Copy caption and Copy pinned comment buttons return, the Approved bubble on the status bar lights up for approval, and Edit is now a small pencil button." },
   { id: "2026-12-03-approve-stage-tap", title: "Approve from the status bar, roomier edit bubble", date: "Dec 3, 2026",
