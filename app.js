@@ -789,7 +789,7 @@ function slotCard(s, clip) {
       ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
       ${clip ? downloadRow(clip) : ""}
       ${clip ? copyRow(clip) : ""}
-      ${s.status === "planned" ? `
+      ${!clip && s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
         </div>` : ""}
@@ -809,6 +809,11 @@ document.addEventListener("click", async (e) => {
   if (!req) return;
   const s = slotsCache[req.dataset.request];
   if (!s || s.status !== "planned") return;
+  // Guard: never create a second clip for a slot that already has one.
+  // The button is hidden when a clip exists, but if a stale render still
+  // shows it, a tap must not reset the card or duplicate the request.
+  const { data: existing } = await supa.from("clips").select("id").eq("slot_id", s.id).limit(1);
+  if (existing && existing.length) { renderTab(currentTab); return; }
   req.disabled = true;
   const songName = s.songs?.title || "Story";
   const title = `${songName} — ${s.slot_date} ${s.time_label || ""}`.trim();
@@ -1834,6 +1839,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-no-request-on-review", title: "Fixed: Request clip on review cards", date: "Dec 4, 2026",
+    body: "The Request clip button no longer shows on a card that already has a clip, so a card in Clip review keeps just its review buttons. Tapping it used to risk resetting the card back to the start; now the button only appears on empty slots that still need a clip requested." },
   { id: "2026-12-04-tasks-today-tomorrow", title: "Tasks is just today and tomorrow", date: "Dec 4, 2026",
     body: "Tasks now shows only today and tomorrow. The extra in-progress clips are gone from this tab; anything further out lives on the Calendar weekly view, like before. And a day finishes when its clips are posted, since you post them yourselves now: once every clip for the day is posted, the day gets a check mark and clears to one line, and tomorrow carries on." },
   { id: "2026-12-04-tasks-tab", title: "Clips is now Tasks", date: "Dec 4, 2026",
