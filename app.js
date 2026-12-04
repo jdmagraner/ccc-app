@@ -1082,12 +1082,13 @@ async function renderAnalytics() {
 }
 
 async function renderClips() {
-  view().innerHTML = `<h2 class="section-title">Clips</h2>
-    <div class="muted" style="margin-bottom:8px">Swipe sideways: today, tomorrow, and the day after.</div>
+  view().innerHTML = `<h2 class="section-title">Tasks</h2>
+    <div class="muted" style="margin-bottom:8px">Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day.</div>
     <div id="clip-days" class="swipe"></div>
-    <div id="clip-extra"></div>`;
+    <div id="clip-extra"></div>
+    <div id="task-outreach"></div>`;
 
-  const days = [todayISO(), addDaysISO(1), addDaysISO(2)];
+  const days = [todayISO(), addDaysISO(1)];
   const { data: slots } = await supa
     .from("slots")
     .select("*, songs(title)")
@@ -1106,7 +1107,7 @@ async function renderClips() {
       </section>`;
   }).join("");
 
-  // Clips in progress whose slot sits outside the three-day window.
+  // Clips in progress whose slot sits outside the two-day window.
   const slotIds = new Set((slots || []).map((s) => s.id));
   const { data: active } = await supa
     .from("clips")
@@ -1120,6 +1121,78 @@ async function renderClips() {
     $("#clip-extra").innerHTML =
       `<h2 class="section-title">Also in progress</h2>` + cards.join("");
   }
+
+  // Outreach at the bottom of Tasks (David, Dec 4, 2026): today's list
+  // plus anything still pending from earlier days, so nothing hides in
+  // the Community page. Same cards and buttons as the Community page.
+  const { html, rows } = await tasksOutreachSection();
+  const outEl = $("#task-outreach");
+  if (outEl) {
+    outEl.innerHTML = html;
+    wireOutreachButtons(rows, () => renderTab(currentTab));
+  }
+}
+
+// Shared outreach card, used by the Community page and the Tasks tab.
+function outreachCard(i) {
+  return `
+    <div class="card">
+      <div class="row between">
+        <span class="pill">${esc(i.platform)}</span>
+        ${talkButton("outreach", i.id, i.account_name)}
+      </div>
+      <h3 style="margin-top:8px">${esc(i.account_name)}</h3>
+      ${i.post_label ? `<div class="muted">${esc(i.post_label)}</div>` : ""}
+      ${i.suggested_comment ? `<div style="margin-top:10px">&ldquo;${esc(i.suggested_comment)}&rdquo;</div>` : ""}
+      <div class="row" style="margin-top:10px">
+        <a class="ghost small" href="${esc(i.post_url)}" target="_blank" rel="noopener">Open post</a>
+        ${i.suggested_comment ? `<button class="ghost small" data-outreach-copy="${i.id}">Copy comment</button>` : ""}
+        ${i.status === "done"
+          ? `<button class="ghost small" data-outreach-undo="${i.id}">Done &#10003; &middot; Undo</button>`
+          : `<button class="primary small" data-outreach-done="${i.id}">Mark done</button>`}
+      </div>
+    </div>`;
+}
+
+// Today's outreach plus pending leftovers from the last week, as one
+// section. Carryover is the point: an undone item never disappears.
+async function tasksOutreachSection() {
+  const today = addDaysISO(0);
+  const weekAgo = addDaysISO(-7);
+  const { data: items } = await supa
+    .from("outreach_items")
+    .select("*")
+    .gte("day", weekAgo)
+    .order("day", { ascending: false })
+    .order("created_at", { ascending: true });
+  const rows = items || [];
+  const todays = rows.filter((i) => i.day === today);
+  const leftovers = rows.filter((i) => i.day !== today && i.status === "pending");
+  const doneCount = todays.filter((i) => i.status === "done").length;
+  const openCount = todays.filter((i) => i.status !== "done").length + leftovers.length;
+  const html = `
+    <h2 class="section-title">Outreach</h2>
+    <p class="muted" style="margin-bottom:12px">Copy the comment, tap through to the post, paste it, like the post, then mark it done. <strong>${doneCount} of ${todays.length} done today${leftovers.length ? ` &middot; ${leftovers.length} still open from earlier days` : ""}.</strong>${openCount === 0 && todays.length ? " All outreach is done." : ""}</p>
+    ${todays.length ? todays.map(outreachCard).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
+    ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(outreachCard).join("") : ""}`;
+  return { html, rows };
+}
+
+// Copy / Mark done / Undo wiring for outreach cards in the current view.
+function wireOutreachButtons(rows, rerender) {
+  const byId = {};
+  (rows || []).forEach((i) => { byId[i.id] = i; });
+  view().querySelectorAll("[data-outreach-copy]").forEach((b) =>
+    b.addEventListener("click", () => copyText(byId[b.dataset.outreachCopy]?.suggested_comment || "", b)));
+  const setStatus = async (id, status) => {
+    const { error } = await supa.from("outreach_items").update({ status }).eq("id", id);
+    if (error) { alert(`That did not save: ${error.message}`); return; }
+    rerender();
+  };
+  view().querySelectorAll("[data-outreach-done]").forEach((b) =>
+    b.addEventListener("click", () => setStatus(b.dataset.outreachDone, "done")));
+  view().querySelectorAll("[data-outreach-undo]").forEach((b) =>
+    b.addEventListener("click", () => setStatus(b.dataset.outreachUndo, "pending")));
 }
 
 document.addEventListener("click", async (e) => {
@@ -1724,7 +1797,7 @@ async function renderPlan() {
   const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
   view().innerHTML = `
     <h2 class="section-title">Weekly Plan</h2>
-    <p class="muted" style="margin-bottom:12px">${fmt(days[0])} to ${fmt(days[6])}. What is coming, day by day. Approvals happen on the daily cards in Clips.</p>
+    <p class="muted" style="margin-bottom:12px">${fmt(days[0])} to ${fmt(days[6])}. What is coming, day by day. Approvals happen on the daily cards in Tasks.</p>
     ${days.map((iso, i) => {
       const day = (slots || []).filter((s) => s.slot_date === iso);
       return `
@@ -1754,6 +1827,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-tasks-tab", title: "Clips is now Tasks", date: "Dec 4, 2026",
+    body: "The Clips tab is now Tasks. Up top: the clips for today and tomorrow, the ones that need your approval. At the bottom: your outreach, today's ten plus anything still open from earlier days, so nothing hides in the Community page. When the clips and the outreach are both clear, you are done for the day. The Calendar is still there as the backup view." },
   { id: "2026-12-04-home-alerts-sorted", title: "Home alerts in time order", date: "Dec 4, 2026",
     body: "The alerts on Home are now sorted by when they need you: the soonest slot on top, later ones below, by date and time. Work the list top to bottom and you are working in priority order." },
   { id: "2026-12-04-profile-pictures", title: "Profile pictures", date: "Dec 4, 2026",
@@ -1942,23 +2017,7 @@ async function renderOutreach() {
     </div>`;
   };
 
-  const card = (i) => `
-    <div class="card">
-      <div class="row between">
-        <span class="pill">${esc(i.platform)}</span>
-        ${talkButton("outreach", i.id, i.account_name)}
-      </div>
-      <h3 style="margin-top:8px">${esc(i.account_name)}</h3>
-      ${i.post_label ? `<div class="muted">${esc(i.post_label)}</div>` : ""}
-      ${i.suggested_comment ? `<div style="margin-top:10px">&ldquo;${esc(i.suggested_comment)}&rdquo;</div>` : ""}
-      <div class="row" style="margin-top:10px">
-        <a class="ghost small" href="${esc(i.post_url)}" target="_blank" rel="noopener">Open post</a>
-        ${i.suggested_comment ? `<button class="ghost small" data-outreach-copy="${i.id}">Copy comment</button>` : ""}
-        ${i.status === "done"
-          ? `<button class="ghost small" data-outreach-undo="${i.id}">Done &#10003; &middot; Undo</button>`
-          : `<button class="primary small" data-outreach-done="${i.id}">Mark done</button>`}
-      </div>
-    </div>`;
+  const card = outreachCard;
 
   view().innerHTML = `
     <h2 class="section-title">Community</h2>
@@ -1970,19 +2029,7 @@ async function renderOutreach() {
     ${held.length ? `<h2 class="section-title">Needs your review</h2>` + held.map(heldCard).join("") : ""}
     ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}`;
 
-  const byId = {};
-  rows.forEach((i) => { byId[i.id] = i; });
-  view().querySelectorAll("[data-outreach-copy]").forEach((b) =>
-    b.addEventListener("click", () => copyText(byId[b.dataset.outreachCopy]?.suggested_comment || "", b)));
-  const setStatus = async (id, status) => {
-    const { error } = await supa.from("outreach_items").update({ status }).eq("id", id);
-    if (error) { alert(`That did not save: ${error.message}`); return; }
-    renderOutreach();
-  };
-  view().querySelectorAll("[data-outreach-done]").forEach((b) =>
-    b.addEventListener("click", () => setStatus(b.dataset.outreachDone, "done")));
-  view().querySelectorAll("[data-outreach-undo]").forEach((b) =>
-    b.addEventListener("click", () => setStatus(b.dataset.outreachUndo, "pending")));
+  wireOutreachButtons(rows, renderOutreach);
   view().querySelectorAll("[data-held-approve]").forEach((b) =>
     b.addEventListener("click", async () => {
       await logAction("comment_approve", "comment", b.dataset.heldApprove, null);
