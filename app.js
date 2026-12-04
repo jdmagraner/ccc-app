@@ -605,7 +605,7 @@ function downloadRow(c) {
   return `
     <div class="dl-row">
       ${canDownload ? `<a class="btn ghost" href="${c._downloadUrl}">Download clip</a>` : ""}
-      ${pend ? `<span class="pill pill-building">Rebuilding · download paused</span>` : ""}
+      ${pend ? `<span class="pill pill-building">Rebuilding</span>` : ""}
       ${editBubble(c)}
     </div>`;
 }
