@@ -528,6 +528,33 @@ function statusBar(clip, slot) {
   }).join("")}</div>`;
 }
 
+// Clip thumbnails (David, Dec 4, 2026): every clip file has a poster
+// image stored next to it, named by swapping .mp4 for _thumb.jpg. The
+// video tag uses it as its poster so cards show a real frame of the
+// clip instead of a black box.
+function thumbPath(storagePath) {
+  return String(storagePath || "").replace(/\.mp4$/i, "_thumb.jpg");
+}
+
+// Fallback for any clip whose thumbnail is missing: once metadata
+// loads, seek a couple of seconds in while paused so the player paints
+// a representative frame instead of black.
+function wireVideoFrames(root) {
+  (root || document).querySelectorAll("video:not([data-frame-wired])").forEach((v) => {
+    v.dataset.frameWired = "1";
+    v.setAttribute("playsinline", "");
+    if (v.getAttribute("poster")) return;
+    v.addEventListener("loadedmetadata", () => {
+      try {
+        const t = Math.min(2, (v.duration || 0) * 0.25);
+        if (t > 0 && v.currentTime < t) v.currentTime = t;
+      } catch (err) { /* frame paint is best effort */ }
+    });
+  });
+}
+new MutationObserver(() => wireVideoFrames(document))
+  .observe(document.documentElement, { childList: true, subtree: true });
+
 // One clips query per render, keyed by slot_id (newest clip per slot),
 // with signed preview URLs resolved for clips that have a file.
 async function clipsBySlot(slots) {
@@ -547,6 +574,9 @@ async function clipsBySlot(slots) {
       const { data } = await supa.storage
         .from("clips").createSignedUrl(c.storage_path, 3600);
       if (data?.signedUrl) c._signedUrl = data.signedUrl;
+      const { data: th } = await supa.storage
+        .from("clips").createSignedUrl(thumbPath(c.storage_path), 3600);
+      if (th?.signedUrl) c._thumbUrl = th.signedUrl;
       const { data: dl } = await supa.storage
         .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
       if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
@@ -730,7 +760,7 @@ function slotCard(s, clip) {
       <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
       ${clip ? statusBar(clip, s) : ""}
       ${clip ? conceptSection(clip) : ""}
-      ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
+      ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
       ${clip ? downloadRow(clip) : ""}
       ${clip ? copyRow(clip) : ""}
       ${s.status === "planned" ? `
@@ -899,7 +929,10 @@ async function clipCard(c) {
   if (c.storage_path) {
     const { data } = await supa.storage
       .from("clips").createSignedUrl(c.storage_path, 3600);
-    if (data?.signedUrl) video = `<video controls preload="metadata" src="${data.signedUrl}"></video>`;
+    const { data: th } = await supa.storage
+      .from("clips").createSignedUrl(thumbPath(c.storage_path), 3600);
+    if (th?.signedUrl) c._thumbUrl = th.signedUrl;
+    if (data?.signedUrl) video = `<video controls preload="metadata" playsinline src="${data.signedUrl}"${c._thumbUrl ? ` poster="${c._thumbUrl}"` : ""}></video>`;
     const { data: dl } = await supa.storage
       .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
     if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
@@ -1679,6 +1712,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-clip-thumbnails", title: "Thumbnails on every clip", date: "Dec 4, 2026",
+    body: "Clip cards now show a real frame from the video as a thumbnail, so you can see and remember each clip at a glance instead of a black box. Tap the video whenever you want to play it." },
   { id: "2026-12-03-ptr-hard-refresh", title: "Pull to refresh now really refreshes", date: "Dec 3, 2026",
     body: "Pulling down from the top of any tab now reloads the whole app, newest version and fresh data together, the same as tapping the Home banner. Before, the pull only reloaded the tab's data, so app updates never arrived that way." },
   { id: "2026-12-03-scheduled-no-caption-even-stages", title: "Scheduled cards drop Copy caption, status bar is even", date: "Dec 3, 2026",
