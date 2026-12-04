@@ -326,7 +326,7 @@ textarea, input[type="text"], input[type="password"] {
 .pill-building { background: #2f6fd0; }
 .pill-queued { background: #71808e; }
 .status-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.stage { font-size: 10.5px; line-height: 1.25; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+.stage { font-size: 10.5px; line-height: 1.25; padding: 3px 7px; border: 1px solid transparent; border-radius: 999px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; min-height: 22px; box-sizing: border-box; }
 .stage-done { background: var(--accent); color: var(--accent-ink); opacity: 0.75; }
 .stage-now { background: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: 0 0 0 2px var(--border-strong); }
 .stage-ahead { background: var(--surface-muted); color: var(--muted); }
@@ -362,8 +362,11 @@ textarea, input[type="text"], input[type="password"] {
 .icon-btn { padding: 6px 9px; display: inline-flex; align-items: center; }
 
 /* Tappable Scheduled stage (David, Dec 3, 2026): dashed outline so it
-   reads as a button waiting to be tapped, not a reached stage. */
-.stage-tap { font: inherit; cursor: pointer; border: 1px dashed var(--border-strong); }
+   reads as a button waiting to be tapped, not a reached stage. It must
+   keep the .stage size exactly: an earlier "font: inherit" made the
+   tappable pill render at full body size, so the bar looked uneven
+   (David's screenshot, Dec 3, 2026). */
+.stage-tap { font-family: inherit; font-size: 10.5px; line-height: 1.25; padding: 3px 7px; min-height: 22px; box-sizing: border-box; cursor: pointer; border: 1px dashed var(--border-strong); }
 
 /* Pull-to-refresh indicator (David, Dec 3, 2026). */
 #ptr-indicator {
