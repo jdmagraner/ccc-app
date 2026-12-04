@@ -354,6 +354,18 @@ textarea, input[type="text"], input[type="password"] {
 .sheet-item { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .sheet-avatar { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8rem; }
 
+/* Profile pictures (David, Dec 4, 2026): uploaded photo or GIF shown
+   wherever a name or colored circle stood before. */
+.avatar { border-radius: 50%; object-fit: cover; flex: 0 0 auto; vertical-align: middle; }
+.avatar-sm { width: 22px; height: 22px; }
+.avatar-md { width: 26px; height: 26px; }
+.avatar-lg { width: 30px; height: 30px; }
+.avatar-xl { width: 72px; height: 72px; }
+.avatar-initial { background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.72rem; }
+.avatar-row { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.msg-head { display: inline-flex; align-items: center; gap: 7px; }
+.who-wrap { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+
 /* Deep-linked card landing (David, Dec 3, 2026): a Home alert tap
    scrolls to its exact card and flashes its outline. */
 .card.flash { outline: 2px solid var(--accent); outline-offset: 2px; }

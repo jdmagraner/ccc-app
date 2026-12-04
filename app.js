@@ -59,6 +59,19 @@ function esc(s) {
   }[c]));
 }
 
+// Profile pictures (David, Dec 4, 2026): a person can upload a photo
+// or a GIF in More > Your profile; it is stored on their profile row as
+// avatar_data (a data URL) and shows wherever their name or colored
+// circle used to stand alone: Brother Talk, edit bubbles and history,
+// decision cards, and the header. No picture yet: the colored initial
+// circle stays as the fallback.
+function avatarHTML(name, data, size) {
+  const cls = `avatar avatar-${size || "md"}`;
+  if (data) return `<img class="${cls}" src="${data}" alt="">`;
+  const bg = name === "Matthew" ? ` style="background:var(--gold)"` : "";
+  return `<span class="${cls} avatar-initial"${bg}>${esc((name || "?").slice(0, 1).toUpperCase())}</span>`;
+}
+
 function todayISO() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
@@ -229,7 +242,20 @@ async function renderShell() {
   $("#app-shell").classList.remove("hidden");
   await loadProfile();
   $("#who").textContent = profile ? profile.display_name : session.user.email;
+  paintHeaderAvatar();
   renderTab(currentTab);
+}
+
+function paintHeaderAvatar() {
+  const img = $("#who-avatar");
+  if (!img) return;
+  if (profile?.avatar_data) {
+    img.src = profile.avatar_data;
+    img.classList.remove("hidden");
+  } else {
+    img.removeAttribute("src");
+    img.classList.add("hidden");
+  }
 }
 
 async function loadProfile() {
@@ -586,7 +612,7 @@ async function clipsBySlot(slots) {
   if (clipIds.length) {
     const { data: acts } = await supa
       .from("actions")
-      .select("*, profiles(display_name)")
+      .select("*, profiles(display_name, avatar_data)")
       .eq("card_type", "clip")
       .in("card_id", clipIds)
       .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
@@ -597,7 +623,7 @@ async function clipsBySlot(slots) {
       if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
       if (a.verb === "edit" || a.verb === "concept_edit") {
-        (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone" });
+        (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: a.profiles?.avatar_data || null });
       }
     }
   }
@@ -635,7 +661,7 @@ function editBubble(c) {
   if (!edits.length) return "";
   const last = edits[0];
   return `<button class="edit-bubble" data-edit-history="${c.id}" title="See all edits for this clip">
-      <span aria-hidden="true">✎</span>
+      ${avatarHTML(last._actorName, last._actorAvatar, "sm")}
       <span>Last edit: ${esc(last._actorName || "Someone")}</span>
       <span class="eb-note">${esc(last.body || "")}</span>
       ${edits.length > 1 ? `<span class="edit-count">${edits.length}</span>` : ""}
@@ -689,7 +715,7 @@ document.addEventListener("click", (e) => {
       <div class="muted" style="margin:4px 0 8px">${esc(c.title || "Clip")}</div>
       ${edits.length ? edits.map((a) => `
         <div class="sheet-item">
-          <div class="sheet-avatar" ${a._actorName === "Matthew" ? `style="background:var(--gold)"` : ""}>${esc((a._actorName || "?").slice(0, 1).toUpperCase())}</div>
+          ${avatarHTML(a._actorName, a._actorAvatar, "lg")}
           <div style="min-width:0">
             <div><strong>${esc(a._actorName || "Someone")}</strong> <span class="muted">· ${esc(fmtEditTime(a.created_at))}</span></div>
             <div>${esc(a.body || "(no note)")}</div>
@@ -907,7 +933,7 @@ async function clipCard(c) {
   clipsCache[c.id] = c;
   const { data: acts } = await supa
     .from("actions")
-    .select("*, profiles(display_name)")
+    .select("*, profiles(display_name, avatar_data)")
     .eq("card_type", "clip")
     .eq("card_id", c.id)
     .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
@@ -916,7 +942,7 @@ async function clipCard(c) {
     if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
     if (a.verb === "edit" || a.verb === "concept_edit") {
-      (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone" });
+      (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: a.profiles?.avatar_data || null });
     }
   }
   let slotRow = null;
@@ -1232,13 +1258,14 @@ async function renderDecisions() {
     supa.from("decisions").select("*")
       .not("status", "in", '("cleared","archived")')
       .order("created_at", { ascending: false }),
-    supa.from("profiles").select("id, display_name"),
+    supa.from("profiles").select("id, display_name, avatar_data"),
   ]);
   const names = {};
-  (profiles || []).forEach((p) => { names[p.id] = p.display_name; });
+  const avatars = {};
+  (profiles || []).forEach((p) => { names[p.id] = p.display_name; avatars[p.id] = p.avatar_data; });
   const bodyHtml = (d) => d.body ? `<div>${esc(d.body).replace(/\n/g, "<br>")}</div>` : "";
   const stamp = (d) => d.decided_by
-    ? `<div class="muted">Decided by ${esc(names[d.decided_by] || "…")} · ${new Date(d.decided_at).toLocaleString()}</div>` : "";
+    ? `<div class="muted"><span class="msg-head">${avatarHTML(names[d.decided_by], avatars[d.decided_by], "sm")}Decided by ${esc(names[d.decided_by] || "…")} · ${new Date(d.decided_at).toLocaleString()}</span></div>` : "";
 
   const card = (d) => `
     <div class="dec-row">
@@ -1381,7 +1408,7 @@ async function renderChat() {
 
   const { data: msgs } = await supa
     .from("messages")
-    .select("*, profiles(display_name)")
+    .select("*, profiles(display_name, avatar_data)")
     .order("created_at", { ascending: true })
     .limit(200);
 
@@ -1442,7 +1469,7 @@ async function renderChat() {
           ${mine ? `<button class="msg-act del" type="button" data-act-del="${m.id}">Delete</button>` : ""}
         </div>
         <div class="msg ${mine ? "mine" : "theirs"}${isMuse ? " Muse" : ""}" id="msg-${m.id}" data-swipe="${m.id}">
-          <strong>${esc(m.profiles?.display_name || "…")}</strong>
+          <span class="msg-head">${avatarHTML(m.profiles?.display_name, m.profiles?.avatar_data, "md")}<strong>${esc(m.profiles?.display_name || "…")}</strong></span>
           <span class="muted">${new Date(m.created_at).toLocaleString()}</span>
           ${m.card_type === "message" ? (quoted
             ? `<button class="quote" type="button" data-quotejump="${quoted.id}"><strong>${esc(quoted.profiles?.display_name || "…")}</strong> · ${esc(quoted.body.slice(0, 80))}</button>`
@@ -1712,6 +1739,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-profile-pictures", title: "Profile pictures", date: "Dec 4, 2026",
+    body: "In More > Your profile you can now upload a picture, a photo or a GIF. It shows next to your name in the header, beside your messages in Brother Talk, and on edit bubbles and decision cards, anywhere your name or colored circle showed before." },
   { id: "2026-12-04-clip-thumbnails", title: "Thumbnails on every clip", date: "Dec 4, 2026",
     body: "Clip cards now show a real frame from the video as a thumbnail, so you can see and remember each clip at a glance instead of a black box. Tap the video whenever you want to play it." },
   { id: "2026-12-03-ptr-hard-refresh", title: "Pull to refresh now really refreshes", date: "Dec 3, 2026",
@@ -1956,7 +1985,17 @@ async function renderMore() {
     <h2 class="section-title">More</h2>
     <div class="card">
       <h3>Your profile</h3>
-      <div class="muted">The name shown around the app: in the header, in Brother Talk, and on cards.</div>
+      <div class="muted">Your picture and name, shown around the app: in the header, in Brother Talk, and on cards.</div>
+      <div class="avatar-row">
+        <span id="avatar-preview">${avatarHTML(profile?.display_name, profile?.avatar_data, "xl")}</span>
+        <div>
+          <label class="btn ghost small" for="avatar-file">Upload picture</label>
+          <input id="avatar-file" type="file" accept="image/*" class="hidden">
+          ${profile?.avatar_data ? `<button class="ghost small" id="avatar-remove" type="button">Remove</button>` : ""}
+          <div class="muted" style="margin-top:6px">A photo or a GIF both work.</div>
+        </div>
+      </div>
+      <p id="avatar-status" class="muted" role="status"></p>
       <form id="setname-form" style="margin-top:10px">
         <input id="setname-1" type="text" autocomplete="nickname" maxlength="30" value="${esc(profile?.display_name || "")}" placeholder="Your screen name" required>
         <div style="margin-top:10px"><button type="submit" class="primary small">Save name</button></div>
@@ -2033,6 +2072,60 @@ async function renderMore() {
   });
   $("#signout-btn").addEventListener("click", signOut);
   wireNotificationsToggle();
+  const saveAvatar = async (dataUrl) => {
+    const status = $("#avatar-status");
+    status.textContent = "Saving picture…";
+    const { error } = await supa.from("profiles").update({ avatar_data: dataUrl }).eq("id", profile.id);
+    if (error) { status.textContent = `Something went wrong: ${error.message}`; return; }
+    profile.avatar_data = dataUrl;
+    paintHeaderAvatar();
+    const prev = $("#avatar-preview");
+    if (prev) prev.innerHTML = avatarHTML(profile.display_name, profile.avatar_data, "xl");
+    status.textContent = dataUrl ? "Picture saved. It shows around the app now." : "Picture removed.";
+    if (!dataUrl) renderMore();
+  };
+  $("#avatar-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const status = $("#avatar-status");
+    try {
+      let dataUrl;
+      if (file.type === "image/gif") {
+        if (file.size > 1500000) { status.textContent = "That GIF is too big. Keep it under about 1.5 MB."; return; }
+        dataUrl = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.onerror = rej;
+          r.readAsDataURL(file);
+        });
+      } else if (file.type.startsWith("image/")) {
+        dataUrl = await new Promise((res, rej) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            const max = 256;
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const cv = document.createElement("canvas");
+            cv.width = Math.max(1, Math.round(img.width * scale));
+            cv.height = Math.max(1, Math.round(img.height * scale));
+            cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+            URL.revokeObjectURL(url);
+            res(cv.toDataURL("image/jpeg", 0.85));
+          };
+          img.onerror = rej;
+          img.src = url;
+        });
+      } else {
+        status.textContent = "That is not an image file.";
+        return;
+      }
+      await saveAvatar(dataUrl);
+    } catch (err) {
+      status.textContent = "That file could not be read as an image.";
+    }
+    e.target.value = "";
+  });
+  $("#avatar-remove")?.addEventListener("click", () => saveAvatar(null));
   $("#setname-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = $("#setname-1").value.trim().slice(0, 30);
