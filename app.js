@@ -98,22 +98,41 @@ function dayLabel(iso, index) {
 // scroll straight to that exact card and flash it, so a Home alert
 // lands on the very clip or decision it names, on the right day,
 // instead of the top of the tab.
-document.addEventListener("click", async (e) => {
-  const g = e.target.closest("[data-goto]");
-  if (!g) return;
-  const target = g.dataset.gotoTarget;
-  renderTab(g.dataset.goto);
-  if (!target) return;
-  for (let i = 0; i < 12; i++) {
-    await new Promise((r) => setTimeout(r, 150));
+// Wait for a card to actually render, then land on it. Tab renders
+// are async (data + signed video URLs), so this polls generously;
+// the old version gave up after ~2 seconds and left David at the
+// top of the tab (David, Dec 4, 2026: notifications did not take
+// him to the right card).
+async function scrollToCardWhenReady(target, tries = 40) {
+  for (let i = 0; i < tries; i++) {
     const el = document.getElementById(target) ||
       document.querySelector(`[data-card-anchor="${target}"]`);
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.classList.add("flash");
       setTimeout(() => el.classList.remove("flash"), 1800);
-      return;
+      return true;
     }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
+}
+
+document.addEventListener("click", async (e) => {
+  const g = e.target.closest("[data-goto]");
+  if (!g) return;
+  const target = g.dataset.gotoTarget;
+  await renderTab(g.dataset.goto);
+  if (!target) return;
+  if (await scrollToCardWhenReady(target)) return;
+  // The card is not on that tab: Tasks only carries today and
+  // tomorrow, so a clip further out lives on the Calendar instead
+  // (and the reverse for a slot card). Try the other clip view
+  // before giving up, so every alert lands on its card.
+  if (target.startsWith("card-clip-") || target.startsWith("card-slot-")) {
+    const alt = g.dataset.goto === "calendar" ? "clips" : "calendar";
+    await renderTab(alt);
+    await scrollToCardWhenReady(target);
   }
 });
 
@@ -167,6 +186,12 @@ document.addEventListener("click", async (e) => {
       const ind = indicator();
       ind.textContent = "Refreshing...";
       ind.classList.add("ptr-show");
+      // Remember the current tab so the reload lands right back on
+      // it (David, Dec 4, 2026: pull to refresh should refresh the
+      // app but keep him on the same page, not dump him on Home).
+      try {
+        sessionStorage.setItem("ccc-ptr-resume", JSON.stringify({ tab: currentTab, t: Date.now() }));
+      } catch (err) { /* storage unavailable: refresh still works */ }
       setTimeout(() => {
         const u = new URL(window.location.href);
         u.searchParams.set("v", Date.now());
@@ -195,8 +220,17 @@ document.addEventListener("click", (e) => {
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker.register("sw.js").catch(() => { /* push is optional */ });
-  navigator.serviceWorker.addEventListener("message", (e) => {
-    if (e.data?.type === "ccc-open-tab" && session) renderTab(e.data.tab);
+  navigator.serviceWorker.addEventListener("message", async (e) => {
+    if (e.data?.type === "ccc-open-tab" && session) {
+      await renderTab(e.data.tab);
+      if (e.data.target) {
+        if (await scrollToCardWhenReady(e.data.target)) return;
+        if (e.data.target.startsWith("card-clip-") || e.data.target.startsWith("card-slot-")) {
+          await renderTab(e.data.tab === "calendar" ? "clips" : "calendar");
+          await scrollToCardWhenReady(e.data.target);
+        }
+      }
+    }
   });
 }
 
@@ -212,6 +246,20 @@ async function init() {
   if (["home", "clips", "calendar", "decisions", "chat", "more",
        "analytics", "plan", "archived", "updates"].includes(tabParam)) {
     currentTab = tabParam;
+  } else {
+    // Pull-to-refresh reload: resume the tab the pull happened on.
+    try {
+      const raw = sessionStorage.getItem("ccc-ptr-resume");
+      if (raw) {
+        sessionStorage.removeItem("ccc-ptr-resume");
+        const saved = JSON.parse(raw);
+        if (saved && Date.now() - saved.t < 120000 &&
+            ["home", "clips", "calendar", "decisions", "chat", "more",
+             "analytics", "plan", "archived", "updates", "outreach"].includes(saved.tab)) {
+          currentTab = saved.tab;
+        }
+      }
+    } catch (err) { /* no resume: start on Home as before */ }
   }
   const { data } = await supa.auth.getSession();
   session = data.session;
@@ -220,7 +268,17 @@ async function init() {
     if (event === "PASSWORD_RECOVERY") recoveryMode = true;
     renderShell();
   });
-  renderShell();
+  await renderShell();
+  // A notification tap can also name the exact card (?target=, see
+  // sw.js): land on that card, not just the top of its tab.
+  const targetParam = new URLSearchParams(window.location.search).get("target");
+  if (targetParam && session) {
+    if (await scrollToCardWhenReady(targetParam)) return;
+    if (targetParam.startsWith("card-clip-") || targetParam.startsWith("card-slot-")) {
+      await renderTab(currentTab === "calendar" ? "clips" : "calendar");
+      await scrollToCardWhenReady(targetParam);
+    }
+  }
 }
 
 let recoveryMode = false;
@@ -353,6 +411,11 @@ document.querySelectorAll(".dock-btn").forEach((btn) => {
 });
 
 function renderTab(tab) {
+  // Re-rendering the SAME tab (David, Dec 4, 2026): keep the scroll
+  // position. Card actions (request, edit, approve/schedule stage
+  // taps) re-render the tab to show the new state; without this the
+  // page jumped back to the top and he had to hunt for the card again.
+  const savedY = tab === currentTab ? (window.scrollY || document.documentElement.scrollTop || 0) : null;
   // Directional slide so a dock tap feels like the screen is carried
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
@@ -374,11 +437,15 @@ function renderTab(tab) {
      decisions: renderDecisions, chat: renderChat, more: renderMore,
      analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach })[tab]();
   if (renderPromise && renderPromise.catch) {
+    renderPromise.then(() => {
+      if (savedY !== null) requestAnimationFrame(() => window.scrollTo(0, savedY));
+    }, () => {});
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
         <div class="empty">That page hit a snag while loading. Head back to Home, tap the logo to refresh, and try again.</div>`;
     });
   }
+  return renderPromise;
 }
 
 // Tab-to-tab swiping was removed (David, Dec 1): it kept hijacking the
@@ -896,14 +963,19 @@ async function renderHome() {
   const { data: ready } = await supa
     .from("clips").select("id, title, slot_id").eq("status", "ready");
   const slotTimes = {};
+  const slotDates = {};
   const readySlotIds = [...new Set((ready || []).map((c) => c.slot_id).filter(Boolean))];
   if (readySlotIds.length) {
     const { data: rslots } = await supa
-      .from("slots").select("id, scheduled_at").in("id", readySlotIds);
-    for (const s of rslots || []) slotTimes[s.id] = s.scheduled_at;
+      .from("slots").select("id, scheduled_at, slot_date").in("id", readySlotIds);
+    for (const s of rslots || []) { slotTimes[s.id] = s.scheduled_at; slotDates[s.id] = s.slot_date; }
   }
   for (const c of ready || []) {
-    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
+    // Tasks carries only today and tomorrow; a ready clip further
+    // out lives on the Calendar, so send its alert there directly.
+    const d = slotDates[c.slot_id];
+    const tab = (d === todayISO() || d === addDaysISO(1)) ? "clips" : "calendar";
+    alerts.push({ tab, target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
   }
   const { data: openDecisions } = await supa
     .from("decisions").select("id, title, status, created_at").in("status", ["pending", "recorded"]);
@@ -1842,6 +1914,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-stay-in-place", title: "The app keeps your place", date: "Dec 4, 2026",
+    body: "Three fixes in one. Tapping a Home alert or a notification now waits for the card and lands on the exact card it names, checking the Calendar too when the clip is further out than tomorrow. Pulling down to refresh reloads the app but brings you back to the same tab you were on. And acting on a clip card, requesting, adding an edit, or tapping Approve or Scheduled on the status bar, now keeps you right where you were on the page instead of jumping to the top." },
   { id: "2026-12-04-edit-bubble-cleaner", title: "Cleaner edit bubble", date: "Dec 4, 2026",
     body: "The edit bubble on clip cards no longer spells out a name in text. The profile picture is bigger and says who it was, and the bubble now shows when that edit was posted, next to the note." },
   { id: "2026-12-04-reply-on-swipe", title: "Reply hides until you swipe", date: "Dec 4, 2026",

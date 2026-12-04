@@ -33,7 +33,7 @@ self.addEventListener("push", (event) => {
     body: data.body || "",
     icon: "logo-round.jpg",
     badge: "logo-round.jpg",
-    data: { tab: data.tab || null },
+    data: { tab: data.tab || null, target: data.target || null },
   };
   if (data.tag) options.tag = data.tag;
   event.waitUntil(self.registration.showNotification(title, options));
@@ -42,8 +42,9 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const tab = (event.notification.data && event.notification.data.tab) || null;
+  const target = (event.notification.data && event.notification.data.target) || null;
   const scope = self.registration.scope;
-  const target = tab ? scope + "?tab=" + encodeURIComponent(tab) : scope;
+  const targetUrl = tab ? scope + "?tab=" + encodeURIComponent(tab) + (target ? "&target=" + encodeURIComponent(target) : "") : scope;
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({
@@ -53,11 +54,11 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of windows) {
         if (client.url.startsWith(scope)) {
           await client.focus();
-          if (tab) client.postMessage({ type: "ccc-open-tab", tab });
+          if (tab) client.postMessage({ type: "ccc-open-tab", tab, target });
           return;
         }
       }
-      await self.clients.openWindow(target);
+      await self.clients.openWindow(targetUrl);
     })()
   );
 });
