@@ -449,20 +449,104 @@ async function clipsBySlot(slots) {
   if (clipIds.length) {
     const { data: acts } = await supa
       .from("actions")
-      .select("*")
+      .select("*, profiles(display_name)")
       .eq("card_type", "clip")
       .in("card_id", clipIds)
-      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit"])
+      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
       .order("created_at", { ascending: false });
     for (const a of acts || []) {
       const c = Object.values(map).find((x) => x.id === a.card_id);
       if (!c) continue;
-      if (!c._conceptVerb) c._conceptVerb = a.verb;
+      if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+      if (a.verb === "edit" || a.verb === "concept_edit") {
+        (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone" });
+      }
     }
   }
   return map;
 }
+
+// Edit history + download gating (David, Dec 3, 2026, voice call):
+// the Download button shows ONLY for the latest ready version of a
+// clip. The moment an edit is submitted the clip goes back to building
+// and the button disappears, so nobody can grab the outdated file.
+// The empty space beside the download row carries a bubble with the
+// latest edit (who, when, a preview of the note); tapping it opens a
+// sheet with the clip's full edit history, newest first.
+function fmtEditTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+    " · " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+function pendingEdit(c) {
+  const e = (c._edits || [])[0];
+  if (!e) return null;
+  if (c.status === "building" || c.status === "requested") return e;
+  const upd = c.updated_at ? new Date(c.updated_at).getTime() : 0;
+  return new Date(e.created_at).getTime() > upd ? e : null;
+}
+
+function editBubble(c) {
+  const edits = c._edits || [];
+  if (!edits.length) return "";
+  const last = edits[0];
+  return `<button class="edit-bubble" data-edit-history="${c.id}" title="See all edits for this clip">
+      <span aria-hidden="true">✎</span>
+      <span>Last edit: ${esc(last._actorName || "Someone")}</span>
+      <span class="eb-note">${esc(last.body || "")}</span>
+      ${edits.length > 1 ? `<span class="edit-count">${edits.length}</span>` : ""}
+    </button>`;
+}
+
+function downloadRow(c) {
+  const pend = pendingEdit(c);
+  const canDownload = !!c._downloadUrl && !pend &&
+    ["ready", "approved", "scheduled", "posted"].includes(c.status);
+  if (!canDownload && !pend && !(c._edits || []).length) return "";
+  return `
+    <div class="dl-row">
+      ${canDownload ? `<a class="btn ghost" href="${c._downloadUrl}">Download clip</a>` : ""}
+      ${pend ? `<span class="pill pill-building">Rebuilding · download paused</span>` : ""}
+      ${editBubble(c)}
+    </div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const close = e.target.closest("[data-close-history]");
+  if (close || e.target.id === "edit-history-overlay") {
+    document.getElementById("edit-history-overlay")?.remove();
+    return;
+  }
+  const b = e.target.closest("[data-edit-history]");
+  if (!b) return;
+  const c = clipsCache[b.dataset.editHistory];
+  if (!c) return;
+  const edits = c._edits || [];
+  const old = document.getElementById("edit-history-overlay");
+  if (old) old.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "edit-history-overlay";
+  overlay.className = "sheet-overlay";
+  overlay.innerHTML = `
+    <div class="sheet" role="dialog" aria-label="Edit history">
+      <div class="row between">
+        <h3 style="margin:0">Edit history</h3>
+        <button class="ghost small" data-close-history="1">Close</button>
+      </div>
+      <div class="muted" style="margin:4px 0 8px">${esc(c.title || "Clip")}</div>
+      ${edits.length ? edits.map((a) => `
+        <div class="sheet-item">
+          <div class="sheet-avatar" ${a._actorName === "Matthew" ? `style="background:var(--gold)"` : ""}>${esc((a._actorName || "?").slice(0, 1).toUpperCase())}</div>
+          <div style="min-width:0">
+            <div><strong>${esc(a._actorName || "Someone")}</strong> <span class="muted">· ${esc(fmtEditTime(a.created_at))}</span></div>
+            <div>${esc(a.body || "(no note)")}</div>
+          </div>
+        </div>`).join("") : `<div class="empty">No edits yet on this clip.</div>`}
+    </div>`;
+  document.body.appendChild(overlay);
+});
 
 // The concept review (David, Dec 1): before anything is built, the card
 // presents the whole concept in one place, the video idea plus the full
@@ -524,10 +608,7 @@ function slotCard(s, clip) {
       ${clip ? statusBar(clip, s) : ""}
       ${clip ? conceptSection(clip) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" src="${clip._signedUrl}"></video>` : ""}
-      ${clip?._downloadUrl ? `
-        <div class="row" style="margin-top:10px">
-          <a class="btn ghost" href="${clip._downloadUrl}">Download clip</a>
-        </div>` : ""}
+      ${clip ? downloadRow(clip) : ""}
       ${clip ? copyRow(clip) : ""}
       ${s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
@@ -675,14 +756,17 @@ async function clipCard(c) {
   clipsCache[c.id] = c;
   const { data: acts } = await supa
     .from("actions")
-    .select("*")
+    .select("*, profiles(display_name)")
     .eq("card_type", "clip")
     .eq("card_id", c.id)
-    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit"])
+    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
     .order("created_at", { ascending: false });
   for (const a of acts || []) {
-    if (!c._conceptVerb) c._conceptVerb = a.verb;
+    if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+    if (a.verb === "edit" || a.verb === "concept_edit") {
+      (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone" });
+    }
   }
   let slotRow = null;
   if (c.slot_id) {
@@ -697,10 +781,7 @@ async function clipCard(c) {
     if (data?.signedUrl) video = `<video controls preload="metadata" src="${data.signedUrl}"></video>`;
     const { data: dl } = await supa.storage
       .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
-    if (dl?.signedUrl) video += `
-      <div class="row" style="margin-top:10px">
-        <a class="btn ghost" href="${dl.signedUrl}">Download clip</a>
-      </div>`;
+    if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
   }
   return `
     <div class="card">
@@ -711,6 +792,7 @@ async function clipCard(c) {
       ${statusBar(c, slotRow)}
       ${conceptSection(c)}
       ${video}
+      ${downloadRow(c)}
       ${copyRow(c)}
       ${c.status === "ready" ? `
         <div class="row" style="margin-top:10px">
@@ -1464,6 +1546,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-edit-history", title: "Edit history on every clip", date: "Dec 3, 2026",
+    body: "The Download button now appears only when the clip on the card is the latest ready version. Submit an edit and it disappears until the rebuilt clip lands, so nobody downloads an outdated file by mistake. Next to it, a bubble shows the last edit and who made it; tap it to see the clip's full edit history with times." },
   { id: "2026-12-02-muse-in-brother-talk", title: "Muse is in Brother Talk", date: "Dec 2, 2026",
     body: "Tag @Muse in any Brother Talk message and Muse replies right in the chat, in violet bubbles under the name Muse. Ask a question, request a change, or pull Muse into the conversation without leaving the app." },
   { id: "2026-12-02-community-page", title: "The Community page", date: "Dec 2, 2026",
