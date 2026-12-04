@@ -1089,7 +1089,6 @@ async function renderClips() {
       <button class="ghost" id="jump-outreach" style="flex:1">Outreach</button>
     </div>
     <div id="clip-days" class="swipe"></div>
-    <div id="clip-extra"></div>
     <div id="task-outreach"></div>`;
 
   const days = [todayISO(), addDaysISO(1)];
@@ -1102,29 +1101,25 @@ async function renderClips() {
 
   $("#clip-days").innerHTML = days.map((iso, i) => {
     const day = (slots || []).filter((s) => s.slot_date === iso);
+    // A day is done when it has clips and every clip on it is posted
+    // (David, Dec 4, 2026): he posts the TikToks himself now, so the
+    // task ends at posted, not at approved or scheduled. A done day
+    // clears to one line with a check mark instead of its posted cards.
+    const dayClips = day.map((s) => clipMap[s.id]).filter(Boolean);
+    const done = dayClips.length > 0 && dayClips.every((c) => c.status === "posted");
     return `
       <section class="day-col">
-        <h3 class="day-head">${esc(dayLabel(iso, i))}</h3>
-        ${day.length
-          ? day.map((s) => slotCard(s, clipMap[s.id])).join("")
-          : `<div class="empty">Nothing planned.</div>`}
+        <h3 class="day-head">${esc(dayLabel(iso, i))}${done ? ` <span class="done-mark">&#10003; Done</span>` : ""}</h3>
+        ${done
+          ? `<div class="empty">All posted &#10003;</div>`
+          : day.length
+            ? day.map((s) => slotCard(s, clipMap[s.id])).join("")
+            : `<div class="empty">Nothing planned.</div>`}
       </section>`;
   }).join("");
 
-  // Clips in progress whose slot sits outside the two-day window.
-  const slotIds = new Set((slots || []).map((s) => s.id));
-  const { data: active } = await supa
-    .from("clips")
-    .select("*, songs(title)")
-    .in("status", CLIP_STAGES)
-    .order("created_at", { ascending: false });
-  const extra = (active || []).filter((c) => !slotIds.has(c.slot_id));
-  if (extra.length) {
-    const cards = [];
-    for (const c of extra) cards.push(await clipCard(c));
-    $("#clip-extra").innerHTML =
-      `<h2 class="section-title">Also in progress</h2>` + cards.join("");
-  }
+  // Tasks shows ONLY today and tomorrow (David, Dec 4, 2026): clips
+  // further out live on the Calendar weekly view, not here.
 
   // Top jump buttons (David, Dec 4, 2026): decide right at the top,
   // clips or outreach, and land straight on that section.
@@ -1839,6 +1834,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-tasks-today-tomorrow", title: "Tasks is just today and tomorrow", date: "Dec 4, 2026",
+    body: "Tasks now shows only today and tomorrow. The extra in-progress clips are gone from this tab; anything further out lives on the Calendar weekly view, like before. And a day finishes when its clips are posted, since you post them yourselves now: once every clip for the day is posted, the day gets a check mark and clears to one line, and tomorrow carries on." },
   { id: "2026-12-04-tasks-tab", title: "Clips is now Tasks", date: "Dec 4, 2026",
     body: "The Clips tab is now Tasks. Two buttons at the very top let you jump straight to the clips or straight to the outreach. The clips are today and tomorrow, the ones that need your approval. The outreach is today's ten plus anything still open from earlier days, so nothing hides in the Community page. When the clips and the outreach are both clear, you are done for the day. The Calendar is still there as the backup view." },
   { id: "2026-12-04-home-alerts-sorted", title: "Home alerts in time order", date: "Dec 4, 2026",

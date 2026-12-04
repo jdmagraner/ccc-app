@@ -673,6 +673,7 @@ div.quote { cursor: default; }
   margin: 0 0 10px;
   font-size: 1rem;
 }
+.day-head .done-mark { color: var(--accent); }
 
 /* Home quick access + streaming tiles */
 .tiles {
