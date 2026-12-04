@@ -1669,6 +1669,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-community-first", title: "Community outreach comes first", date: "Dec 3, 2026",
+    body: "Community is now the first entry in More, and inside the Community page, Today's outreach sits at the top, above the review queue and the latest comments, so you can clear the day's outreach first and get to comments after." },
   { id: "2026-12-03-buttons-match-stage", title: "Card buttons now match the stage", date: "Dec 3, 2026",
     body: "Each clip card now shows only what its stage needs. While a clip is building, there is no Edit button, so two edits can never pile up on the same clip. And once a post is live, its card keeps just Download clip and Copy pinned comment: Copy caption, the Rebuilding note, and the Last edit bubble are gone, because that stage is done." },
   { id: "2026-12-03-clean-building-card", title: "Clean cards while a clip builds", date: "Dec 3, 2026",
@@ -1768,16 +1770,18 @@ async function renderArchived() {
     }));
 }
 
-// Community (reached from More): the Community Manager's home in the
-// app (David, Dec 2, 2026). Top: today's counts, so the state of the
-// whole area reads at a glance. Then the review queue: comments the
-// manager held back, each with its draft reply and Approve / Skip for
-// David (the tap logs an action; the manager sends or closes it on
-// its next check). Then the latest comments with what the manager did
-// about each. Then the day's outreach 10: accounts for David to
-// engage with himself, each with the direct post link and a copyable
-// suggested comment (copy, tap through, paste, like, mark Done).
-// Pending outreach from earlier days stays visible underneath.
+// Community (reached from More, and the first entry in More): the
+// Community Manager's home in the app (David, Dec 2, 2026). Top:
+// today's counts, so the state of the whole area reads at a glance.
+// Then the day's outreach 10, moved ABOVE the comments (David,
+// Dec 3, 2026): he clears those first. Each is an account for David
+// to engage with himself, with the direct post link and a copyable
+// suggested comment (copy, tap through, paste, like, mark Done);
+// pending outreach from earlier days stays visible underneath it.
+// Then the review queue: comments the manager held back, each with
+// its draft reply and Approve / Skip for David (the tap logs an
+// action; the manager sends or closes it on its next check). Then
+// the latest comments with what the manager did about each.
 async function renderOutreach() {
   view().innerHTML = `<h2 class="section-title">Community</h2><div class="empty">Loading the community...</div>`;
   const today = addDaysISO(0);
@@ -1864,12 +1868,12 @@ async function renderOutreach() {
   view().innerHTML = `
     <h2 class="section-title">Community</h2>
     <p class="muted" style="margin-bottom:12px">Today so far: ${commsToday.length} comments handled &middot; ${repliesToday} replies sent &middot; ${reactionsToday} reactions given${held.length ? ` &middot; <strong>${held.length} waiting on you</strong>` : ""}.</p>
-    ${held.length ? `<h2 class="section-title">Needs your review</h2>` + held.map(heldCard).join("") : ""}
-    ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}
     <h2 class="section-title">Today's outreach</h2>
     <p class="muted" style="margin-bottom:12px">Ten accounts a day, picked by the Community Manager. Copy the comment, tap through to the post, paste it, like the post, then mark it done. <strong>${doneCount} of ${todays.length} done today.</strong></p>
     ${todays.length ? todays.map(card).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
-    ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(card).join("") : ""}`;
+    ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(card).join("") : ""}
+    ${held.length ? `<h2 class="section-title">Needs your review</h2>` + held.map(heldCard).join("") : ""}
+    ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}`;
 
   const byId = {};
   rows.forEach((i) => { byId[i.id] = i; });
@@ -1910,6 +1914,10 @@ async function renderMore() {
       </form>
       <p id="setname-status" class="muted" role="status"></p>
     </div>
+    <div class="alert-row" data-goto="outreach">
+      <span><strong>Community</strong><br><span class="muted">Today's outreach, your review queue, and comments</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
     <div class="alert-row" data-goto="analytics">
       <span><strong>Analytics</strong><br><span class="muted">The detailed numbers behind Home</span></span>
       <span class="alert-arrow">›</span>
@@ -1924,10 +1932,6 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="updates">
       <span><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
-      <span class="alert-arrow">›</span>
-    </div>
-    <div class="alert-row" data-goto="outreach">
-      <span><strong>Community</strong><br><span class="muted">Comments, your review queue, and today's outreach</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>
