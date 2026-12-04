@@ -358,6 +358,9 @@ textarea, input[type="text"], input[type="password"] {
    scrolls to its exact card and flashes its outline. */
 .card.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Small icon-only buttons, e.g. the pencil Edit on a ready clip. */
+.icon-btn { padding: 6px 9px; display: inline-flex; align-items: center; }
+
 /* Tappable Scheduled stage (David, Dec 3, 2026): dashed outline so it
    reads as a button waiting to be tapped, not a reached stage. */
 .stage-tap { font: inherit; cursor: pointer; border: 1px dashed var(--border-strong); }
