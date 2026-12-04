@@ -408,9 +408,10 @@ function copyRow(c) {
   // and stay through approved, scheduled, and posted.
   if (pendingEdit(c)) return "";
   if (!["ready", "approved", "scheduled", "posted"].includes(c.status)) return "";
-  // Posted stage: the caption already went out with the post, so only
-  // Copy pinned comment stays (David, Dec 3, 2026).
-  if (c.status === "posted") {
+  // Scheduled and Posted stages: the caption already went into
+  // TikTok Studio when the post was scheduled, so only Copy pinned
+  // comment stays (David, Dec 3, 2026; scheduled added the same night).
+  if (c.status === "posted" || c.status === "scheduled") {
     return c.pinned_comment ? `
       <div class="row" style="margin-top:10px">
         <button class="ghost small" data-copy="pin" data-clip="${c.id}">Copy pinned comment</button>
@@ -1669,6 +1670,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-scheduled-no-caption-even-stages", title: "Scheduled cards drop Copy caption, status bar is even", date: "Dec 3, 2026",
+    body: "Once a clip is scheduled, its caption is already in TikTok Studio, so Scheduled cards now keep just Download clip and Copy pinned comment, same as Posted. And the status bar pills are all one even size now, including the tappable Approved and Scheduled bubbles." },
   { id: "2026-12-03-community-first", title: "Community outreach comes first", date: "Dec 3, 2026",
     body: "Community is now the first entry in More, and inside the Community page, Today's outreach sits at the top, above the review queue and the latest comments, so you can clear the day's outreach first and get to comments after." },
   { id: "2026-12-03-buttons-match-stage", title: "Card buttons now match the stage", date: "Dec 3, 2026",
