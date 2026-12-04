@@ -335,6 +335,23 @@ textarea, input[type="text"], input[type="password"] {
 .pill-missed, .pill-declined { background: #c0392b; }
 .pill-cancelled { background: var(--surface-muted); color: var(--muted); }
 
+/* Download row + edit-history bubble (David, Dec 3, 2026): the bubble
+   sits in the open space right of Download, same row, right aligned. */
+.dl-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.edit-bubble {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  max-width: 68%; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface-muted);
+  color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 600;
+  cursor: pointer; text-align: left;
+}
+.edit-bubble .eb-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); }
+.edit-count { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 6px; font-size: 0.68rem; line-height: 1.5; }
+.sheet-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--surface-solid); color: var(--text); width: 100%; max-width: 560px; max-height: 78vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 18px; box-shadow: var(--shadow); }
+.sheet-item { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sheet-avatar { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8rem; }
+
 .section-title {
   font-size: 0.78rem;
   font-weight: 700;
