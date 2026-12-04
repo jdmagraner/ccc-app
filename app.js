@@ -503,7 +503,7 @@ function statusBar(clip, slot) {
     // button is gone; tapping the Approved stage on a clip in review
     // approves it, the same pattern as the Scheduled tap. While an
     // edit is pending (rebuilding), the stage stays a plain label.
-    if (i === 4 && clip.status === "ready" && !pendingEdit(clip._edits || [], clip)) {
+    if (i === 4 && clip.status === "ready" && !pendingEdit(clip)) {
       return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this clip">Approved</button>`;
     }
     return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
@@ -569,12 +569,17 @@ function fmtEditTime(iso) {
     " · " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
+// Buttons match the stage (David, Dec 3, 2026): an edit is "pending"
+// only while the clip is actually building or requested. Once the
+// rebuilt clip lands (ready and beyond), the edit is done, no matter
+// what the row timestamps say, so no Rebuilding pill or paused
+// download can linger on an approved, scheduled, or posted card.
 function pendingEdit(c) {
+  if (!c || Array.isArray(c)) return null;
   const e = (c._edits || [])[0];
   if (!e) return null;
   if (c.status === "building" || c.status === "requested") return e;
-  const upd = c.updated_at ? new Date(c.updated_at).getTime() : 0;
-  return new Date(e.created_at).getTime() > upd ? e : null;
+  return null;
 }
 
 function editBubble(c) {
@@ -590,9 +595,12 @@ function editBubble(c) {
 }
 
 function downloadRow(c) {
+  // Posted is the final stage: the card keeps only its Copy buttons
+  // (copyRow below). No download, no Rebuilding pill, no edit bubble.
+  if (c.status === "posted") return "";
   const pend = pendingEdit(c);
   const canDownload = !!c._downloadUrl && !pend &&
-    ["ready", "approved", "scheduled", "posted"].includes(c.status);
+    ["ready", "approved", "scheduled"].includes(c.status);
   if (!canDownload && !pend && !(c._edits || []).length) return "";
   return `
     <div class="dl-row">
@@ -662,6 +670,8 @@ function conceptState(c) {
 }
 
 function conceptSection(c) {
+  // Posted cards stay clean: the concept did its job before the build.
+  if (c.status === "posted") return "";
   const state = conceptState(c);
   if (!state) return "";
   const parts = c.caption ? splitCopy(c.caption) : null;
@@ -703,7 +713,7 @@ function slotCard(s, clip) {
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
         </div>` : ""}
-      ${clip && clip.status === "ready" && !pendingEdit(clip._edits || [], clip) ? `
+      ${clip && clip.status === "ready" && !pendingEdit(clip) ? `
         <div class="row" style="margin-top:10px">
           <button class="ghost small icon-btn" data-edit="${clip.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         </div>
@@ -881,7 +891,7 @@ async function clipCard(c) {
       ${video}
       ${downloadRow(c)}
       ${copyRow(c)}
-      ${c.status === "ready" && !pendingEdit(c._edits || [], c) ? `
+      ${c.status === "ready" && !pendingEdit(c) ? `
         <div class="row" style="margin-top:10px">
           <button class="ghost small icon-btn" data-edit="${c.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         </div>
@@ -1645,6 +1655,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-buttons-match-stage", title: "Card buttons now match the stage", date: "Dec 3, 2026",
+    body: "Each clip card now shows only what its stage needs. While a clip is building, there is no Edit button, so two edits can never pile up on the same clip. And once a post is live, its card keeps just the Copy caption and Copy pinned comment buttons: the Rebuilding note, the Last edit bubble, and Download are gone, because that stage is done." },
   { id: "2026-12-03-clean-building-card", title: "Clean cards while a clip builds", date: "Dec 3, 2026",
     body: "While a clip is building or rebuilding, its card stays clean: just the blue Rebuilding note and the Last edit bubble, no buttons. When the clip comes back, the Copy caption and Copy pinned comment buttons return, the Approved bubble on the status bar lights up for approval, and Edit is now a small pencil button." },
   { id: "2026-12-03-approve-stage-tap", title: "Approve from the status bar, roomier edit bubble", date: "Dec 3, 2026",
