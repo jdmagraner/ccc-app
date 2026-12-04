@@ -80,11 +80,79 @@ function dayLabel(iso, index) {
   return name;
 }
 
-// Clickable rows and tiles that jump between tabs.
-document.addEventListener("click", (e) => {
+// Clickable rows and tiles that jump between tabs. A row may also
+// carry data-goto-target (David, Dec 3, 2026): after the tab renders,
+// scroll straight to that exact card and flash it, so a Home alert
+// lands on the very clip or decision it names, on the right day,
+// instead of the top of the tab.
+document.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-goto]");
-  if (g) renderTab(g.dataset.goto);
+  if (!g) return;
+  const target = g.dataset.gotoTarget;
+  renderTab(g.dataset.goto);
+  if (!target) return;
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    const el = document.getElementById(target) ||
+      document.querySelector(`[data-card-anchor="${target}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 1800);
+      return;
+    }
+  }
 });
+
+// Pull-to-refresh (David, Dec 3, 2026): pull down from the very top of
+// any tab, like other apps, and the tab reloads its data. The hero tap
+// on Home still does the hard full refresh.
+(() => {
+  let startY = null, pulling = false;
+  const THRESHOLD = 70;
+  const indicator = () => {
+    let el = document.getElementById("ptr-indicator");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "ptr-indicator";
+      el.textContent = "Pull to refresh";
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+  document.addEventListener("touchstart", (e) => {
+    startY = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+    pulling = false;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (startY === null) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy > 12 && window.scrollY <= 0) {
+      pulling = true;
+      const el = indicator();
+      const pull = Math.min(dy, 110);
+      el.style.transform = `translate(-50%, ${pull - 46}px)`;
+      el.textContent = pull >= THRESHOLD ? "Release to refresh" : "Pull to refresh";
+      el.classList.add("ptr-show");
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+  document.addEventListener("touchend", async () => {
+    if (startY === null) return;
+    const el = document.getElementById("ptr-indicator");
+    const wasPulling = pulling;
+    const past = el && el.textContent === "Release to refresh";
+    startY = null; pulling = false;
+    if (el) { el.classList.remove("ptr-show"); el.style.transform = ""; }
+    if (wasPulling && past && session) {
+      const ind = indicator();
+      ind.textContent = "Refreshing...";
+      ind.classList.add("ptr-show");
+      try { await renderTab(currentTab); } catch (err) { /* renderTab handles its own errors */ }
+      ind.classList.remove("ptr-show");
+    }
+  });
+})();
 
 // Tapping the Home hero banner hard-refreshes the app (the home-screen
 // version has no pull-to-refresh, and a cache-busting URL forces the
@@ -599,7 +667,7 @@ function slotCard(s, clip) {
   if (clip) clipsCache[clip.id] = clip;
   const name = s.songs?.title || "Slot";
   return `
-    <div class="card">
+    <div class="card" id="card-slot-${s.id}"${clip ? ` data-card-anchor="card-clip-${clip.id}"` : ""}>
       <div class="row between">
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
@@ -707,22 +775,22 @@ async function renderHome() {
   const { data: ready } = await supa
     .from("clips").select("id, title").eq("status", "ready");
   for (const c of ready || []) {
-    alerts.push({ tab: "clips", text: `Ready for your approval: ${c.title}` });
+    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, text: `Ready for your approval: ${c.title}` });
   }
   const { data: openDecisions } = await supa
     .from("decisions").select("id, title, status").in("status", ["pending", "recorded"]);
   for (const d of openDecisions || []) {
-    alerts.push({ tab: "decisions", text: `Decision ${d.status}: ${d.title}` });
+    alerts.push({ tab: "decisions", target: `card-decision-${d.id}`, text: `Decision ${d.status}: ${d.title}` });
   }
   const { data: missed } = await supa
     .from("slots").select("id, time_label, songs(title)")
     .eq("slot_date", todayISO()).eq("status", "missed");
   for (const s of missed || []) {
-    alerts.push({ tab: "calendar", text: `Missed today: ${s.time_label || ""} ${s.songs?.title || "slot"}` });
+    alerts.push({ tab: "calendar", target: `card-slot-${s.id}`, text: `Missed today: ${s.time_label || ""} ${s.songs?.title || "slot"}` });
   }
   $("#home-alerts").innerHTML = alerts.length
     ? alerts.map((a) => `
-      <div class="alert-row" data-goto="${a.tab}">
+      <div class="alert-row" data-goto="${a.tab}"${a.target ? ` data-goto-target="${a.target}"` : ""}>
         <span>${esc(a.text)}</span><span class="alert-arrow">›</span>
       </div>`).join("")
     : `<div class="empty">All clear. Nothing needs you right now.</div>`;
@@ -784,7 +852,7 @@ async function clipCard(c) {
     if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
   }
   return `
-    <div class="card">
+    <div class="card" id="card-clip-${c.id}">
       <div class="row between">
         <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
       </div>
@@ -1080,7 +1148,7 @@ async function renderDecisions() {
         <button class="dec-act arch" type="button" data-dec-archive="${d.id}">Archive</button>
         <button class="dec-act del" type="button" data-dec-delete="${d.id}">Delete</button>
       </div>
-      <div class="card dec-card" data-dec-swipe="${d.id}">
+      <div class="card dec-card" id="card-decision-${d.id}" data-dec-swipe="${d.id}">
         <div class="row between">
           <h3>${esc(d.title)}</h3>
           ${d.card_type ? talkButton(d.card_type, d.card_id, d.title) : ""}
@@ -1546,6 +1614,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-alert-deep-links-ptr", title: "Alerts land on the exact card, and pull to refresh", date: "Dec 3, 2026",
+    body: "Tapping a Home alert now takes you straight to the exact card it names, the right day and the right clip, and flashes its outline so you see where you landed. And on every tab, pull down from the top of the screen to refresh that page, just like other apps." },
   { id: "2026-12-03-edit-history", title: "Edit history on every clip", date: "Dec 3, 2026",
     body: "The Download button now appears only when the clip on the card is the latest ready version. Submit an edit and it disappears until the rebuilt clip lands, so nobody downloads an outdated file by mistake. Next to it, a bubble shows the last edit and who made it; tap it to see the clip's full edit history with times." },
   { id: "2026-12-02-muse-in-brother-talk", title: "Muse is in Brother Talk", date: "Dec 2, 2026",
