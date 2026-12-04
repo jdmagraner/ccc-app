@@ -105,11 +105,17 @@ document.addEventListener("click", async (e) => {
 });
 
 // Pull-to-refresh (David, Dec 3, 2026): pull down from the very top of
-// any tab, like other apps, and the tab reloads its data. The hero tap
-// on Home still does the hard full refresh.
+// any tab, like other apps, to refresh. FIX (same night): the first
+// version only re-rendered the tab's data, so a newly deployed app
+// version never arrived and the pull looked dead. A real pull now
+// does the same hard refresh as the Home hero tap: a cache-busting
+// reload that fetches the newest app files AND fresh data. The
+// release check also tracks the deepest pull distance directly
+// instead of reading the indicator's label text.
 (() => {
-  let startY = null, pulling = false;
+  let startY = null, pulling = false, maxDy = 0;
   const THRESHOLD = 70;
+  const atTop = () => (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
   const indicator = () => {
     let el = document.getElementById("ptr-indicator");
     if (!el) {
@@ -121,13 +127,14 @@ document.addEventListener("click", async (e) => {
     return el;
   };
   document.addEventListener("touchstart", (e) => {
-    startY = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
-    pulling = false;
+    startY = atTop() && e.touches.length === 1 ? e.touches[0].clientY : null;
+    pulling = false; maxDy = 0;
   }, { passive: true });
   document.addEventListener("touchmove", (e) => {
     if (startY === null) return;
     const dy = e.touches[0].clientY - startY;
-    if (dy > 12 && window.scrollY <= 0) {
+    if (dy > maxDy) maxDy = dy;
+    if (dy > 12 && atTop()) {
       pulling = true;
       const el = indicator();
       const pull = Math.min(dy, 110);
@@ -137,19 +144,21 @@ document.addEventListener("click", async (e) => {
       if (e.cancelable) e.preventDefault();
     }
   }, { passive: false });
-  document.addEventListener("touchend", async () => {
+  document.addEventListener("touchend", () => {
     if (startY === null) return;
     const el = document.getElementById("ptr-indicator");
-    const wasPulling = pulling;
-    const past = el && el.textContent === "Release to refresh";
-    startY = null; pulling = false;
+    const shouldRefresh = pulling && maxDy >= THRESHOLD;
+    startY = null; pulling = false; maxDy = 0;
     if (el) { el.classList.remove("ptr-show"); el.style.transform = ""; }
-    if (wasPulling && past && session) {
+    if (shouldRefresh) {
       const ind = indicator();
       ind.textContent = "Refreshing...";
       ind.classList.add("ptr-show");
-      try { await renderTab(currentTab); } catch (err) { /* renderTab handles its own errors */ }
-      ind.classList.remove("ptr-show");
+      setTimeout(() => {
+        const u = new URL(window.location.href);
+        u.searchParams.set("v", Date.now());
+        window.location.replace(u.toString());
+      }, 300);
     }
   });
 })();
@@ -1670,6 +1679,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-03-ptr-hard-refresh", title: "Pull to refresh now really refreshes", date: "Dec 3, 2026",
+    body: "Pulling down from the top of any tab now reloads the whole app, newest version and fresh data together, the same as tapping the Home banner. Before, the pull only reloaded the tab's data, so app updates never arrived that way." },
   { id: "2026-12-03-scheduled-no-caption-even-stages", title: "Scheduled cards drop Copy caption, status bar is even", date: "Dec 3, 2026",
     body: "Once a clip is scheduled, its caption is already in TikTok Studio, so Scheduled cards now keep just Download clip and Copy pinned comment, same as Posted. And the status bar pills are all one even size now, including the tappable Approved and Scheduled bubbles." },
   { id: "2026-12-03-community-first", title: "Community outreach comes first", date: "Dec 3, 2026",
