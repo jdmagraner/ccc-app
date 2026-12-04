@@ -159,7 +159,11 @@ document.addEventListener("click", async (e) => {
     return el;
   };
   document.addEventListener("touchstart", (e) => {
-    startY = atTop() && e.touches.length === 1 ? e.touches[0].clientY : null;
+    // Touches that start inside the chat message list belong to the
+    // list's own scrolling (David, Dec 4, 2026): scrolling up through
+    // older messages there must never read as a pull-to-refresh.
+    const inMsgList = !!e.target.closest?.("#msg-list");
+    startY = !inMsgList && atTop() && e.touches.length === 1 ? e.touches[0].clientY : null;
     pulling = false; maxDy = 0;
   }, { passive: true });
   document.addEventListener("touchmove", (e) => {
@@ -1935,6 +1939,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-chat-no-ptr", title: "Scrolling chat no longer triggers a refresh", date: "Dec 4, 2026",
+    body: "In Brother Talk, scrolling up to read older messages no longer gets mistaken for a pull-to-refresh. The message list handles its own scrolling now; pull-to-refresh still works on the other screens." },
   { id: "2026-12-04-chat-like-messaging", title: "Brother Talk works like a messaging app", date: "Dec 4, 2026",
     body: "The Chat screen is now fixed like a regular messaging app: it opens at the newest message, the messages scroll inside the screen, and the input box stays pinned at the bottom. The timestamps on messages are smaller and shorter too, just the time for today and the date plus time for older days, so the name line no longer looks cramped." },
   { id: "2026-12-04-stay-in-place", title: "The app keeps your place", date: "Dec 4, 2026",
