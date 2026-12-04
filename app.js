@@ -694,7 +694,6 @@ function slotCard(s, clip) {
       ${clip && clip.status === "ready" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary" data-approve="${clip.id}">Approve</button>
-          <button class="ghost" data-deny="${clip.id}">Deny</button>
           <button class="ghost" data-edit="${clip.id}">Edit</button>
         </div>
         <div id="edit-${clip.id}"></div>` : ""}
@@ -874,7 +873,6 @@ async function clipCard(c) {
       ${c.status === "ready" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary" data-approve="${c.id}">Approve</button>
-          <button class="ghost" data-deny="${c.id}">Deny</button>
           <button class="ghost" data-edit="${c.id}">Edit</button>
         </div>
         <div id="edit-${c.id}"></div>` : ""}
