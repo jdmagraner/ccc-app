@@ -1810,7 +1810,7 @@ async function renderChat() {
       clearTimeout(pressTimer);
       if (moved) { lastTapAt = 0; return; }
       const now = Date.now();
-      if (now - lastTapAt < 320) { lastTapAt = 0; toggleReaction(mid, "❤️"); }
+      if (now - lastTapAt < 320) { lastTapAt = 0; toggleReaction(mid, "👍"); }
       else lastTapAt = now;
     });
     el.addEventListener("pointercancel", () => clearTimeout(pressTimer));
@@ -2032,7 +2032,7 @@ async function renderPlan() {
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
   { id: "2026-12-04-reactions", title: "Reactions in Brother Talk", date: "Dec 4, 2026",
-    body: "You can react to messages now. Double-tap a message bubble to heart it, or press and hold a bubble to pick from ❤️ 👍 🔥 🙏 😂 😮. Reactions show as small chips under the message with a count, and tapping a chip adds or removes yours." },
+    body: "You can react to messages now. Double-tap a message bubble to give it a thumbs up, or press and hold a bubble to pick from ❤️ 👍 🔥 🙏 😂 😮. Reactions show as small chips under the message with a count, and tapping a chip adds or removes yours." },
   { id: "2026-12-04-chat-no-ptr", title: "Scrolling chat no longer triggers a refresh", date: "Dec 4, 2026",
     body: "In Brother Talk, scrolling up to read older messages no longer gets mistaken for a pull-to-refresh. The message list handles its own scrolling now; pull-to-refresh still works on the other screens." },
   { id: "2026-12-04-chat-like-messaging", title: "Brother Talk works like a messaging app", date: "Dec 4, 2026",
