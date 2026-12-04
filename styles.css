@@ -335,12 +335,14 @@ textarea, input[type="text"], input[type="password"] {
 .pill-missed, .pill-declined { background: #c0392b; }
 .pill-cancelled { background: var(--surface-muted); color: var(--muted); }
 
-/* Download row + edit-history bubble (David, Dec 3, 2026): the bubble
-   sits in the open space right of Download, same row, right aligned. */
+/* Download row + edit-history bubble (David, Dec 3, 2026). The bubble
+   went full width on its own row the same night (David's screenshot:
+   the side-by-side bubble wrapped and looked cramped). The blue
+   Rebuilding pill keeps its own row above it, untouched. */
 .dl-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .edit-bubble {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-  max-width: 68%; padding: 5px 11px; border-radius: 999px;
+  flex: 1 1 100%; order: 3; display: flex; align-items: center; gap: 6px;
+  width: 100%; padding: 7px 12px; border-radius: 12px;
   border: 1px solid var(--border-strong); background: var(--surface-muted);
   color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 600;
   cursor: pointer; text-align: left;
