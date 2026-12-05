@@ -436,6 +436,7 @@ document.addEventListener("click", (e) => {
 
 let placeRestoreToken = 0;
 function restorePlace(kp) {
+  if (!kp) return;
   const token = ++placeRestoreToken;
   const cancel = () => { if (placeRestoreToken === token) placeRestoreToken++; };
   window.addEventListener("touchstart", cancel, { once: true, passive: true });
@@ -453,6 +454,16 @@ function restorePlace(kp) {
       if (el) {
         const delta = el.getBoundingClientRect().top - kp.anchor.top;
         if (delta) window.scrollBy(0, delta);
+      } else if (kp.anchor.nextId) {
+        // The tapped card itself is gone (an outreach item marked
+        // done clears out of the Tasks list): put the NEXT card
+        // where the tapped one sat, so David lands on the next
+        // task in line instead of the top (David, Dec 4, 2026).
+        const next = document.getElementById(kp.anchor.nextId);
+        if (next) {
+          const delta = next.getBoundingClientRect().top - kp.anchor.top;
+          if (delta) window.scrollBy(0, delta);
+        }
       }
     }
   };
@@ -460,22 +471,41 @@ function restorePlace(kp) {
   [120, 300, 600, 1000].forEach((ms) => setTimeout(apply, ms));
 }
 
+// Snapshot of where David is right now: page scroll, sideways day
+// swipe positions, and the card he last tapped (plus the card after
+// it, in case the tapped one disappears in the re-render).
+function capturePlace() {
+  const v0 = view();
+  const swipes = [...v0.querySelectorAll(".swipe")].map((s) => ({ id: s.id || null, left: s.scrollLeft }));
+  let anchor = null;
+  if (lastCardTap && Date.now() - lastCardTap.at < 15000) {
+    const el = document.getElementById(lastCardTap.id);
+    if (el) {
+      const cards = [...v0.querySelectorAll(".card[id]")];
+      const idx = cards.indexOf(el);
+      anchor = { id: lastCardTap.id, top: el.getBoundingClientRect().top,
+        nextId: idx >= 0 && cards[idx + 1] ? cards[idx + 1].id : null };
+    }
+  }
+  return { y: window.scrollY || document.documentElement.scrollTop || 0, swipes, anchor };
+}
+
+// For the few flows that re-render a section directly instead of
+// going through renderTab (decision votes, Community outreach):
+// capture the place, run the render, put the place back.
+function rerenderKeepingPlace(renderFn) {
+  const kp = capturePlace();
+  const p = renderFn();
+  if (p && p.then) p.then(() => restorePlace(kp), () => restorePlace(kp));
+  else restorePlace(kp);
+}
+
 function renderTab(tab) {
   // Re-rendering the SAME tab: keep David's place. Card actions
   // (request, edit, approve/schedule stage taps, outreach, decision
   // votes) re-render the tab to show the new state; without this the
   // page jumped back to the top and he had to hunt for the card again.
-  let keepPlace = null;
-  if (tab === currentTab) {
-    const v0 = view();
-    const swipes = [...v0.querySelectorAll(".swipe")].map((s) => ({ id: s.id || null, left: s.scrollLeft }));
-    let anchor = null;
-    if (lastCardTap && Date.now() - lastCardTap.at < 15000) {
-      const el = document.getElementById(lastCardTap.id);
-      if (el) anchor = { id: lastCardTap.id, top: el.getBoundingClientRect().top };
-    }
-    keepPlace = { y: window.scrollY || document.documentElement.scrollTop || 0, swipes, anchor };
-  }
+  const keepPlace = tab === currentTab ? capturePlace() : null;
   // Directional slide so a dock tap feels like the screen is carried
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
@@ -1330,10 +1360,15 @@ async function tasksOutreachSection() {
   const leftovers = rows.filter((i) => i.day !== today && i.status === "pending");
   const doneCount = todays.filter((i) => i.status === "done").length;
   const openCount = todays.filter((i) => i.status !== "done").length + leftovers.length;
+  // On Tasks, a done item clears out of the list (David, Dec 4,
+  // 2026): mark it done, it disappears, the next one is right there.
+  // The count line above still tracks progress, and the Community
+  // page keeps the done cards with their Undo button.
+  const todaysOpen = todays.filter((i) => i.status !== "done");
   const html = `
     <h2 class="section-title">Outreach</h2>
     <p class="muted" style="margin-bottom:12px">Copy the comment, tap through to the post, paste it, like the post, then mark it done. <strong>${doneCount} of ${todays.length} done today${leftovers.length ? ` &middot; ${leftovers.length} still open from earlier days` : ""}.</strong>${openCount === 0 && todays.length ? " All outreach is done." : ""}</p>
-    ${todays.length ? todays.map(outreachCard).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
+    ${todaysOpen.length ? todaysOpen.map(outreachCard).join("") : todays.length ? `<div class="empty">All of today's outreach is done &#10003;</div>` : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
     ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(outreachCard).join("") : ""}`;
   return { html, rows, openCount };
 }
@@ -1557,7 +1592,7 @@ async function renderDecisions() {
     }).eq("id", id);
     await logAction(outcome === "edit" ? "decide_edit" : outcome === "yes" ? "decide_yes" : "decide_nope",
       "decision", id, note || null);
-    renderDecisions();
+    rerenderKeepingPlace(renderDecisions);
   };
   document.querySelectorAll("[data-dec-yes]").forEach((b) =>
     b.addEventListener("click", () => decide(b.dataset.decYes, "yes")));
@@ -1578,14 +1613,14 @@ async function renderDecisions() {
     b.addEventListener("click", async () => {
       const { error } = await supa.from("decisions").update({ status: "archived" }).eq("id", b.dataset.decArchive);
       if (error) { alert(`Archive did not save: ${error.message}`); return; }
-      renderDecisions();
+      rerenderKeepingPlace(renderDecisions);
     }));
   document.querySelectorAll("[data-dec-delete]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!confirm("Delete this decision? It will be removed from the board.")) return;
       const { error } = await supa.from("decisions").delete().eq("id", b.dataset.decDelete);
       if (error) { alert(`Delete did not work: ${error.message}`); return; }
-      renderDecisions();
+      rerenderKeepingPlace(renderDecisions);
     }));
 
   // Swipe a decision card left to reveal Archive and Delete, same feel
@@ -2087,6 +2122,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-outreach-flow", title: "Outreach on Tasks: done means gone, and you stay put", date: "Dec 4, 2026",
+    body: "On the Tasks tab, marking an outreach card done now clears it out of the list and you stay right where you are, with the next card in front of you, instead of being sent to the top. The progress count at the top of the section still tracks how many are done, and the Community page keeps the done cards in case you need Undo. The same stay-where-you-are fix now covers the Community page and decision votes too, which were quietly re-loading without it." },
   { id: "2026-12-04-keep-place-actions", title: "Acting on a card keeps your place", date: "Dec 4, 2026",
     body: "Fixed for real this time: tapping anything on a card, Approve, an edit, a stage tap, Mark done on outreach, records the action and you stay right where you were. The app now remembers which day you were swiped to and which card you were on, and settles you back on that same card instead of sending you to the top or back to the first day." },
   { id: "2026-12-04-reactions", title: "Reactions in Brother Talk", date: "Dec 4, 2026",
@@ -2207,14 +2244,14 @@ async function renderArchived() {
     b.addEventListener("click", async () => {
       const { error } = await supa.from("decisions").update({ status: "pending", decided_by: null, decided_at: null }).eq("id", b.dataset.archRestore);
       if (error) { alert(`Restore did not save: ${error.message}`); return; }
-      renderArchived();
+      rerenderKeepingPlace(renderArchived);
     }));
   document.querySelectorAll("[data-arch-delete]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!confirm("Delete this decision? It will be removed from the board.")) return;
       const { error } = await supa.from("decisions").delete().eq("id", b.dataset.archDelete);
       if (error) { alert(`Delete did not work: ${error.message}`); return; }
-      renderArchived();
+      rerenderKeepingPlace(renderArchived);
     }));
 }
 
@@ -2307,7 +2344,7 @@ async function renderOutreach() {
     ${held.length ? `<h2 class="section-title">Needs your review</h2>` + held.map(heldCard).join("") : ""}
     ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}`;
 
-  wireOutreachButtons(rows, renderOutreach);
+  wireOutreachButtons(rows, () => renderTab(currentTab));
   view().querySelectorAll("[data-held-approve]").forEach((b) =>
     b.addEventListener("click", async () => {
       await logAction("comment_approve", "comment", b.dataset.heldApprove, null);
