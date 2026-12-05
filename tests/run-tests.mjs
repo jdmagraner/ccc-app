@@ -1,0 +1,88 @@
+// CCC app regression tests: one check per bug that already bit us.
+// Plain Node, no dependencies. Run: node tests/run-tests.mjs
+// Every test names the incident it guards so a future failure explains
+// itself. Static checks only; live data checks live in smoke.mjs.
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => readFileSync(join(root, p), "utf8");
+const app = read("app.js");
+const index = read("index.html");
+const sw = read("sw.js");
+
+let passed = 0, failed = 0;
+function test(name, incident, fn) {
+  try {
+    fn();
+    passed++;
+    console.log(`ok   ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name}\n     guards: ${incident}\n     ${e.message}`);
+  }
+}
+function assert(cond, msg) { if (!cond) throw new Error(msg); }
+function includes(hay, needle, msg) {
+  assert(hay.includes(needle), msg || `missing expected code: ${needle.slice(0, 80)}`);
+}
+function excludes(hay, needle, msg) {
+  assert(!hay.includes(needle), msg || `found code that must not come back: ${needle.slice(0, 80)}`);
+}
+
+test("app.js parses", "a syntax slip shipped live would blank the app for both brothers", () => {
+  execFileSync("node", ["--check", join(root, "app.js")]);
+});
+
+test("index.html version tags agree", "Dec 4: mismatched tags meant the phone cached old code and fixes 'didn't take'", () => {
+  const tags = [...index.matchAll(/\?v=([0-9]{8}-\d+)/g)].map((m) => m[1]);
+  assert(tags.length >= 2, `expected at least 2 version tags, found ${tags.length}`);
+  assert(new Set(tags).size === 1, `version tags disagree: ${tags.join(", ")}`);
+});
+
+test("no merge-conflict markers", "a stray marker in a hand-uploaded file would break the page", () => {
+  for (const f of ["app.js", "index.html", "styles.css", "sw.js"]) {
+    excludes(read(f), "<<<<<<<", `${f} contains a conflict marker`);
+    excludes(read(f), ">>>>>>>", `${f} contains a conflict marker`);
+  }
+});
+
+test("Request clip button only on planned slots with no clip", "Dec 4 (v-07): the button rendered on a card that already had a clip and tapping it reset Crater after its concept approval", () => {
+  includes(app, '!clip && s.status === "planned"', "render guard for the Request button is gone or changed");
+  includes(app, 'if (!s || s.status !== "planned") return;', "tap-handler guard for clip requests is gone or changed");
+});
+
+test("reactions: double-tap opens the picker, no press-and-hold", "Dec 4 (v-21): David asked for one simple gesture; the press-and-hold picker and double-tap-like were both removed on purpose", () => {
+  excludes(app, "pressTimer", "press-and-hold reaction timer came back");
+  includes(app, "openPicker(mid)", "double-tap no longer opens the reaction picker");
+  includes(app, "< 320", "double-tap window (320ms) changed");
+});
+
+test("Priority clips excludes posted clips", "Dec 4 (v-19): David tapped Priority and landed on a clip that was already posted", () => {
+  includes(app, 'it.clip.status === "posted"', "priority list no longer filters out posted clips");
+});
+
+test("clip thumbnails derive from the storage path", "Dec 4 (v-01): cards showed no preview until the _thumb.jpg convention was wired in", () => {
+  includes(app, 'replace(/\\.mp4$/i, "_thumb.jpg")', "thumbnail path derivation changed");
+});
+
+test("status bar carries the seven true stages", "Dec 3: cards claimed states the workflow was not in; the stage list is the contract", () => {
+  includes(app, 'const STAGES = ["Concept requested", "Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"]',
+    "the stage list changed; if that is deliberate, update this test in the same commit");
+});
+
+test("push notifications carry their target card", "Dec 4 (v-10): 'every notification should take me to the right card' (David)", () => {
+  includes(sw, "data.target || null", "service worker no longer passes the notification target through");
+  includes(sw, "ccc-open-tab", "service worker no longer messages the open app with the target");
+});
+
+test("Tasks modes are clips / outreach / priority", "Dec 4 (v-20): David's final layout, three equal buttons, tested and loved; do not let a refactor resurrect the big Clips button", () => {
+  includes(app, '["clips", "priority", "outreach"]', "tasks mode list changed");
+  includes(app, 'id="mode-priority"', "Priority clips button missing");
+  includes(app, 'id="mode-outreach"', "Outreach button missing");
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
