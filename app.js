@@ -416,12 +416,66 @@ document.querySelectorAll(".dock-btn").forEach((btn) => {
   btn.addEventListener("click", () => renderTab(btn.dataset.tab));
 });
 
+// Keep-your-place, take two (David, Dec 4, 2026, evening): the first
+// version saved only the window scroll and restored it once, and ANY
+// recorded action (approve, edit, stage tap, outreach done) still
+// threw him back to the front. Two things it missed: the day view on
+// Tasks and Calendar is a sideways swipe scroller whose position was
+// never saved, so a re-render snapped back to the first day; and card
+// heights keep shifting as posters and videos load, so a bare scroll
+// offset lands on the wrong content. Now every tap on a card is
+// remembered, and a same-tab re-render restores the swipe position
+// AND re-anchors the page to that same card, retrying for about a
+// second while media settles. If David starts scrolling himself
+// during that second, the restore lets go.
+let lastCardTap = null; // { id, at }
+document.addEventListener("click", (e) => {
+  const card = e.target && e.target.closest ? e.target.closest(".card[id]") : null;
+  if (card) lastCardTap = { id: card.id, at: Date.now() };
+}, true);
+
+let placeRestoreToken = 0;
+function restorePlace(kp) {
+  const token = ++placeRestoreToken;
+  const cancel = () => { if (placeRestoreToken === token) placeRestoreToken++; };
+  window.addEventListener("touchstart", cancel, { once: true, passive: true });
+  window.addEventListener("wheel", cancel, { once: true, passive: true });
+  const apply = () => {
+    if (placeRestoreToken !== token) return;
+    const v = view();
+    kp.swipes.forEach((s, i) => {
+      const el = s.id ? document.getElementById(s.id) : v.querySelectorAll(".swipe")[i];
+      if (el) el.scrollLeft = s.left;
+    });
+    window.scrollTo(0, kp.y);
+    if (kp.anchor) {
+      const el = document.getElementById(kp.anchor.id);
+      if (el) {
+        const delta = el.getBoundingClientRect().top - kp.anchor.top;
+        if (delta) window.scrollBy(0, delta);
+      }
+    }
+  };
+  requestAnimationFrame(apply);
+  [120, 300, 600, 1000].forEach((ms) => setTimeout(apply, ms));
+}
+
 function renderTab(tab) {
-  // Re-rendering the SAME tab (David, Dec 4, 2026): keep the scroll
-  // position. Card actions (request, edit, approve/schedule stage
-  // taps) re-render the tab to show the new state; without this the
+  // Re-rendering the SAME tab: keep David's place. Card actions
+  // (request, edit, approve/schedule stage taps, outreach, decision
+  // votes) re-render the tab to show the new state; without this the
   // page jumped back to the top and he had to hunt for the card again.
-  const savedY = tab === currentTab ? (window.scrollY || document.documentElement.scrollTop || 0) : null;
+  let keepPlace = null;
+  if (tab === currentTab) {
+    const v0 = view();
+    const swipes = [...v0.querySelectorAll(".swipe")].map((s) => ({ id: s.id || null, left: s.scrollLeft }));
+    let anchor = null;
+    if (lastCardTap && Date.now() - lastCardTap.at < 15000) {
+      const el = document.getElementById(lastCardTap.id);
+      if (el) anchor = { id: lastCardTap.id, top: el.getBoundingClientRect().top };
+    }
+    keepPlace = { y: window.scrollY || document.documentElement.scrollTop || 0, swipes, anchor };
+  }
   // Directional slide so a dock tap feels like the screen is carried
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
@@ -447,12 +501,14 @@ function renderTab(tab) {
      analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.then(() => {
-      if (savedY !== null) requestAnimationFrame(() => window.scrollTo(0, savedY));
+      if (keepPlace) restorePlace(keepPlace);
     }, () => {});
     renderPromise.catch(() => {
       view().innerHTML = `<h2 class="section-title">Something went wrong</h2>
         <div class="empty">That page hit a snag while loading. Head back to Home, tap the logo to refresh, and try again.</div>`;
     });
+  } else if (keepPlace) {
+    restorePlace(keepPlace);
   }
   return renderPromise;
 }
@@ -1240,7 +1296,7 @@ async function renderClips() {
 // Shared outreach card, used by the Community page and the Tasks tab.
 function outreachCard(i) {
   return `
-    <div class="card">
+    <div class="card" id="card-outreach-${i.id}">
       <div class="row between">
         <span class="pill">${esc(i.platform)}</span>
         ${talkButton("outreach", i.id, i.account_name)}
@@ -2031,6 +2087,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-keep-place-actions", title: "Acting on a card keeps your place", date: "Dec 4, 2026",
+    body: "Fixed for real this time: tapping anything on a card, Approve, an edit, a stage tap, Mark done on outreach, records the action and you stay right where you were. The app now remembers which day you were swiped to and which card you were on, and settles you back on that same card instead of sending you to the top or back to the first day." },
   { id: "2026-12-04-reactions", title: "Reactions in Brother Talk", date: "Dec 4, 2026",
     body: "You can react to messages now. Double-tap a message bubble to give it a thumbs up, or press and hold a bubble to pick from ❤️ 👍 🔥 🙏 😂 😮. Reactions show as small chips under the message with a count, and tapping a chip adds or removes yours." },
   { id: "2026-12-04-chat-no-ptr", title: "Scrolling chat no longer triggers a refresh", date: "Dec 4, 2026",
