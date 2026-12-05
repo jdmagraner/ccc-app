@@ -1922,8 +1922,9 @@ async function renderChat() {
     el.addEventListener("pointercancel", end);
   });
 
-  // Reactions: double-tap a bubble to heart it, press and hold for
-  // the picker, tap a chip to toggle yours (David, Dec 4, 2026).
+  // Reactions: double-tap a bubble to open the picker and choose,
+  // tap a chip to toggle yours (David, Dec 4, 2026, simplified later
+  // that night: double-tap only, no press-and-hold).
   const toggleReaction = async (messageId, emoji) => {
     const mine = (reactRows || []).some((r) =>
       r.message_id === messageId && r.user_id === session.user.id && r.emoji === emoji);
@@ -1965,26 +1966,22 @@ async function renderChat() {
 
   document.querySelectorAll("#msg-list [data-swipe]").forEach((el) => {
     const mid = el.dataset.swipe;
-    let lastTapAt = 0, pressTimer = null, sx = 0, sy = 0, moved = false;
+    let lastTapAt = 0, sx = 0, sy = 0, moved = false;
     el.addEventListener("pointerdown", (e) => {
       sx = e.clientX; sy = e.clientY; moved = false;
-      clearTimeout(pressTimer);
-      pressTimer = setTimeout(() => { if (!moved) { closeSwipe(el); openPicker(mid); } }, 480);
     });
     el.addEventListener("pointermove", (e) => {
       if (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8) {
         moved = true;
-        clearTimeout(pressTimer);
       }
     });
     el.addEventListener("pointerup", () => {
-      clearTimeout(pressTimer);
       if (moved) { lastTapAt = 0; return; }
       const now = Date.now();
-      if (now - lastTapAt < 320) { lastTapAt = 0; toggleReaction(mid, "👍"); }
+      if (now - lastTapAt < 320) { lastTapAt = 0; closeSwipe(el); openPicker(mid); }
       else lastTapAt = now;
     });
-    el.addEventListener("pointercancel", () => clearTimeout(pressTimer));
+    el.addEventListener("pointercancel", () => { lastTapAt = 0; });
   });
 
   $("#msg-form").addEventListener("submit", async (e) => {
@@ -2213,7 +2210,7 @@ const APP_UPDATES = [
   { id: "2026-12-04-keep-place-actions", title: "Acting on a card keeps your place", date: "Dec 4, 2026",
     body: "Fixed for real this time: tapping anything on a card, Approve, an edit, a stage tap, Mark done on outreach, records the action and you stay right where you were. The app now remembers which day you were swiped to and which card you were on, and settles you back on that same card instead of sending you to the top or back to the first day." },
   { id: "2026-12-04-reactions", title: "Reactions in Brother Talk", date: "Dec 4, 2026",
-    body: "You can react to messages now. Double-tap a message bubble to give it a thumbs up, or press and hold a bubble to pick from ❤️ 👍 🔥 🙏 😂 😮. Reactions show as small chips under the message with a count, and tapping a chip adds or removes yours." },
+    body: "You can react to messages now. Double-tap a message bubble and the reactions pop up: pick from ❤️ 👍 🔥 🙏 😂 😮. Reactions show as small chips under the message with a count, and tapping a chip adds or removes yours." },
   { id: "2026-12-04-chat-no-ptr", title: "Scrolling chat no longer triggers a refresh", date: "Dec 4, 2026",
     body: "In Brother Talk, scrolling up to read older messages no longer gets mistaken for a pull-to-refresh. The message list handles its own scrolling now; pull-to-refresh still works on the other screens." },
   { id: "2026-12-04-chat-like-messaging", title: "Brother Talk works like a messaging app", date: "Dec 4, 2026",
