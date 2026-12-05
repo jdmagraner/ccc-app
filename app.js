@@ -471,10 +471,20 @@ function restorePlace(kp) {
   [120, 300, 600, 1000].forEach((ms) => setTimeout(apply, ms));
 }
 
+// View switches (the Priority clips toggle) are not card actions:
+// they start at the top of the new view on purpose, because the
+// whole point of the priority list is its first item. The toggle
+// sets this flag and the next capture returns "top" instead of
+// David's old place (Dec 4, 2026: the first version restored his
+// old scroll depth into the priority list, so he landed mid-list
+// on an already-posted clip and the view looked unchanged).
+let forceTopOnce = false;
+
 // Snapshot of where David is right now: page scroll, sideways day
 // swipe positions, and the card he last tapped (plus the card after
 // it, in case the tapped one disappears in the re-render).
 function capturePlace() {
+  if (forceTopOnce) { forceTopOnce = false; return { y: 0, swipes: [], anchor: null }; }
   const v0 = view();
   const swipes = [...v0.querySelectorAll(".swipe")].map((s) => ({ id: s.id || null, left: s.scrollLeft }));
   let anchor = null;
@@ -1295,7 +1305,7 @@ function clipPriority(s, clip) {
 async function renderClips() {
   view().innerHTML = `<h2 class="section-title">Tasks</h2>
     <div class="muted" style="margin-bottom:8px">${tasksPriorityMode
-      ? "Priority order: the next clip that needs you is on top, by day and stage. Work straight down. Tap Priority clips again for the day view."
+      ? "Priority order: one column, the next clip that needs you is on top, by day and stage. Posted clips drop off this list. Work straight down. Tap Priority clips again for the day view."
       : "Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
     <button class="primary" id="jump-clips" style="width:100%; margin-bottom:8px">Clips</button>
     <div class="row" style="gap:8px; margin-bottom:12px">
@@ -1314,14 +1324,20 @@ async function renderClips() {
   const clipMap = await clipsBySlot(slots || []);
 
   if (tasksPriorityMode) {
-    const items = (slots || []).map((s) => ({ s, clip: clipMap[s.id], ...clipPriority(s, clipMap[s.id]) }));
+    // One single column, scroll down only, one clip at a time in
+    // the order it needs David (David, Dec 4, 2026). Posted clips
+    // drop off this list entirely: they need nothing, and the next
+    // clip that needs him leads.
+    const items = (slots || [])
+      .map((s) => ({ s, clip: clipMap[s.id], ...clipPriority(s, clipMap[s.id]) }))
+      .filter((it) => !(it.clip && it.clip.status === "posted"));
     items.sort((a, b) => a.tier - b.tier ||
       (new Date(a.s.scheduled_at || 0) - new Date(b.s.scheduled_at || 0)));
     $("#clip-days").innerHTML = items.length
       ? items.map(({ s, clip, reason }) => `
         <div class="muted" style="margin:16px 0 6px">${esc(dayLabel(s.slot_date, days.indexOf(s.slot_date)))} · ${esc(reason)}</div>
         ${slotCard(s, clip)}`).join("")
-      : `<div class="empty">Nothing planned.</div>`;
+      : `<div class="empty">All caught up. Everything for today and tomorrow is posted &#10003;</div>`;
   } else {
   $("#clip-days").innerHTML = days.map((iso, i) => {
     const day = (slots || []).filter((s) => s.slot_date === iso);
@@ -1356,6 +1372,8 @@ async function renderClips() {
   if (tp) tp.addEventListener("click", () => {
     tasksPriorityMode = !tasksPriorityMode;
     try { sessionStorage.setItem("ccc-tasks-priority", tasksPriorityMode ? "1" : "0"); } catch (e) {}
+    forceTopOnce = true;
+    lastCardTap = null;
     renderTab(currentTab);
   });
 
@@ -2170,6 +2188,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-priority-next", title: "Priority clips leads with the next one", date: "Dec 4, 2026",
+    body: "Two fixes to Priority clips. Tapping it now lands you at the top of the priority list instead of restoring your old scroll spot mid-list, and clips that are already posted drop off the list completely, so the first card is always the next clip that actually needs you. The list is one single column: scroll down, one at a time." },
   { id: "2026-12-04-priority-clips", title: "Priority clips on Tasks", date: "Dec 4, 2026",
     body: "The Tasks tab has a new button layout: one big Clips button on top, with Outreach and Priority clips side by side under it. Tap Priority clips and the tab drops the day swipe for a single list in the order things need you: clips and concepts waiting on your review first, then approved clips ready to schedule, then anything not requested yet, with building, scheduled, and posted settling below, each labeled with its day and what it is waiting on. Work straight down the list. Tap Priority clips again to go back to the day view." },
   { id: "2026-12-04-outreach-flow", title: "Outreach on Tasks: done means gone, and you stay put", date: "Dec 4, 2026",
