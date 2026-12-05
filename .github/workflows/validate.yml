@@ -16,3 +16,5 @@ jobs:
           node-version: "20"
       - name: Preflight checks (syntax + version tags)
         run: bash tools/check.sh
+      - name: Regression tests (one per bug that already bit us)
+        run: node tests/run-tests.mjs
