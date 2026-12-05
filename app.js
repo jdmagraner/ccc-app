@@ -1274,13 +1274,21 @@ async function renderAnalytics() {
     `;
 }
 
-// Priority view on Tasks (David, Dec 4, 2026): one button, Priority
-// clips, flips the tab from the day swipe to a single list ordered
-// by what needs David next, weighing the day and the stage each clip
-// is in, so he can clean through top to bottom. Tap it again to go
-// back to the day view. The choice survives re-renders and refresh.
-let tasksPriorityMode = false;
-try { tasksPriorityMode = sessionStorage.getItem("ccc-tasks-priority") === "1"; } catch (e) {}
+// Tasks tab modes (David, Dec 4, 2026): three buttons switch what
+// the tab shows. Clips = the day view (today/tomorrow swipe) with
+// the outreach at the bottom. Priority clips = one single column
+// ordered by what needs David next, weighing the day and the stage
+// each clip is in, posted clips dropped, so he can clean through
+// top to bottom. Outreach = only the outreach list, the videos
+// hidden, for clearing the list without distraction. The old big
+// Clips jump button is gone: it only scrolled to the clips, which
+// he never needed. The mode survives re-renders and refresh.
+let tasksMode = "clips";
+try {
+  tasksMode = sessionStorage.getItem("ccc-tasks-mode") ||
+    (sessionStorage.getItem("ccc-tasks-priority") === "1" ? "priority" : "clips");
+} catch (e) {}
+if (!["clips", "priority", "outreach"].includes(tasksMode)) tasksMode = "clips";
 
 function clipPriority(s, clip) {
   if (!clip) {
@@ -1304,15 +1312,17 @@ function clipPriority(s, clip) {
 
 async function renderClips() {
   view().innerHTML = `<h2 class="section-title">Tasks</h2>
-    <div class="muted" style="margin-bottom:8px">${tasksPriorityMode
-      ? "Priority order: one column, the next clip that needs you is on top, by day and stage. Posted clips drop off this list. Work straight down. Tap Priority clips again for the day view."
-      : "Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
-    <button class="primary" id="jump-clips" style="width:100%; margin-bottom:8px">Clips</button>
+    <div class="muted" style="margin-bottom:8px">${tasksMode === "priority"
+      ? "Priority order: one column, the next clip that needs you is on top, by day and stage. Posted clips drop off this list. Work straight down."
+      : tasksMode === "outreach"
+        ? "Just the outreach. Work straight down: mark one done and it clears out, the next one is right there."
+        : "Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
     <div class="row" style="gap:8px; margin-bottom:12px">
-      <button class="ghost" id="jump-outreach" style="flex:1">Outreach</button>
-      <button class="${tasksPriorityMode ? "primary" : "ghost"}" id="toggle-priority" style="flex:1">Priority clips</button>
+      <button class="${tasksMode === "clips" ? "primary" : "ghost"}" id="mode-clips" style="flex:1">Clips</button>
+      <button class="${tasksMode === "outreach" ? "primary" : "ghost"}" id="mode-outreach" style="flex:1">Outreach</button>
+      <button class="${tasksMode === "priority" ? "primary" : "ghost"}" id="mode-priority" style="flex:1">Priority clips</button>
     </div>
-    <div id="clip-days"${tasksPriorityMode ? "" : ` class="swipe"`}></div>
+    <div id="clip-days"${tasksMode === "clips" ? ` class="swipe"` : ""}></div>
     <div id="task-outreach"></div>`;
 
   const days = [todayISO(), addDaysISO(1)];
@@ -1323,7 +1333,7 @@ async function renderClips() {
     .order("scheduled_at", { ascending: true });
   const clipMap = await clipsBySlot(slots || []);
 
-  if (tasksPriorityMode) {
+  if (tasksMode === "priority") {
     // One single column, scroll down only, one clip at a time in
     // the order it needs David (David, Dec 4, 2026). Posted clips
     // drop off this list entirely: they need nothing, and the next
@@ -1338,7 +1348,7 @@ async function renderClips() {
         <div class="muted" style="margin:16px 0 6px">${esc(dayLabel(s.slot_date, days.indexOf(s.slot_date)))} · ${esc(reason)}</div>
         ${slotCard(s, clip)}`).join("")
       : `<div class="empty">All caught up. Everything for today and tomorrow is posted &#10003;</div>`;
-  } else {
+  } else if (tasksMode === "clips") {
   $("#clip-days").innerHTML = days.map((iso, i) => {
     const day = (slots || []).filter((s) => s.slot_date === iso);
     // A day is done when it has clips and every clip on it is posted
@@ -1362,31 +1372,35 @@ async function renderClips() {
   // Tasks shows ONLY today and tomorrow (David, Dec 4, 2026): clips
   // further out live on the Calendar weekly view, not here.
 
-  // Top buttons (David, Dec 4, 2026): one big Clips button on top,
-  // then Outreach and Priority clips side by side under it.
-  const jc = $("#jump-clips");
-  if (jc) jc.addEventListener("click", () => $("#clip-days")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  const jo = $("#jump-outreach");
-  if (jo) jo.addEventListener("click", () => $("#task-outreach")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  const tp = $("#toggle-priority");
-  if (tp) tp.addEventListener("click", () => {
-    tasksPriorityMode = !tasksPriorityMode;
-    try { sessionStorage.setItem("ccc-tasks-priority", tasksPriorityMode ? "1" : "0"); } catch (e) {}
+  // Top buttons (David, Dec 4, 2026): the three Tasks modes,
+  // Mode buttons (David, Dec 4, 2026): Clips, Outreach, Priority
+  // clips. Switching modes starts at the top of the new view.
+  const setMode = (m) => {
+    if (tasksMode === m) { window.scrollTo(0, 0); return; }
+    tasksMode = m;
+    try { sessionStorage.setItem("ccc-tasks-mode", m); } catch (e) {}
     forceTopOnce = true;
     lastCardTap = null;
     renderTab(currentTab);
-  });
+  };
+  const mc = $("#mode-clips");
+  if (mc) mc.addEventListener("click", () => setMode("clips"));
+  const mo = $("#mode-outreach");
+  if (mo) mo.addEventListener("click", () => setMode("outreach"));
+  const mp = $("#mode-priority");
+  if (mp) mp.addEventListener("click", () => setMode("priority"));
 
   // Outreach at the bottom of Tasks (David, Dec 4, 2026): today's list
   // plus anything still pending from earlier days, so nothing hides in
   // the Community page. Same cards and buttons as the Community page.
+  // In Outreach mode it is the whole tab.
   const { html, rows, openCount } = await tasksOutreachSection();
   const outEl = $("#task-outreach");
   if (outEl) {
     outEl.innerHTML = html;
     wireOutreachButtons(rows, () => renderTab(currentTab));
   }
-  if (jo) jo.textContent = openCount ? `Outreach · ${openCount} open` : "Outreach · all done";
+  if (mo) mo.textContent = openCount ? `Outreach · ${openCount} open` : "Outreach · all done";
 }
 
 // Shared outreach card, used by the Community page and the Tasks tab.
@@ -2188,6 +2202,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-tasks-modes", title: "Tasks has three modes: Clips, Outreach, Priority clips", date: "Dec 4, 2026",
+    body: "The big red Clips button is gone; it only scrolled you to the clips. In its place, three mode buttons sit at the top of Tasks. Clips is the day view you know. Priority clips is the single column ordered by what needs you next, starting at the top, posted clips off the list. Outreach shows only the outreach list with the videos hidden, so you can clear it without distraction. Switching modes starts you at the top of the new view." },
   { id: "2026-12-04-priority-next", title: "Priority clips leads with the next one", date: "Dec 4, 2026",
     body: "Two fixes to Priority clips. Tapping it now lands you at the top of the priority list instead of restoring your old scroll spot mid-list, and clips that are already posted drop off the list completely, so the first card is always the next clip that actually needs you. The list is one single column: scroll down, one at a time." },
   { id: "2026-12-04-priority-clips", title: "Priority clips on Tasks", date: "Dec 4, 2026",
