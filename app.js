@@ -1264,14 +1264,45 @@ async function renderAnalytics() {
     `;
 }
 
+// Priority view on Tasks (David, Dec 4, 2026): one button, Priority
+// clips, flips the tab from the day swipe to a single list ordered
+// by what needs David next, weighing the day and the stage each clip
+// is in, so he can clean through top to bottom. Tap it again to go
+// back to the day view. The choice survives re-renders and refresh.
+let tasksPriorityMode = false;
+try { tasksPriorityMode = sessionStorage.getItem("ccc-tasks-priority") === "1"; } catch (e) {}
+
+function clipPriority(s, clip) {
+  if (!clip) {
+    return s.status === "planned"
+      ? { tier: 2, reason: "Not requested yet" }
+      : { tier: 3, reason: "In the works" };
+  }
+  if (clip.status === "ready") return { tier: 0, reason: "Clip waiting on your review" };
+  const cs = conceptState(clip);
+  if (cs && cs.actionable) return { tier: 0, reason: "Concept waiting on your approval" };
+  switch (clip.status) {
+    case "approved": return { tier: 1, reason: "Approved — next step is scheduling" };
+    case "declined": return { tier: 3, reason: "Declined — being reworked" };
+    case "scheduled": return { tier: 4, reason: "Scheduled" };
+    case "posted": return { tier: 5, reason: "Posted ✓" };
+    default: return pendingEdit(clip)
+      ? { tier: 3, reason: "Edit in — being rebuilt" }
+      : { tier: 3, reason: "With Muse — in the works" };
+  }
+}
+
 async function renderClips() {
   view().innerHTML = `<h2 class="section-title">Tasks</h2>
-    <div class="muted" style="margin-bottom:8px">Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day.</div>
+    <div class="muted" style="margin-bottom:8px">${tasksPriorityMode
+      ? "Priority order: the next clip that needs you is on top, by day and stage. Work straight down. Tap Priority clips again for the day view."
+      : "Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
+    <button class="primary" id="jump-clips" style="width:100%; margin-bottom:8px">Clips</button>
     <div class="row" style="gap:8px; margin-bottom:12px">
-      <button class="primary" id="jump-clips" style="flex:1">Clips</button>
       <button class="ghost" id="jump-outreach" style="flex:1">Outreach</button>
+      <button class="${tasksPriorityMode ? "primary" : "ghost"}" id="toggle-priority" style="flex:1">Priority clips</button>
     </div>
-    <div id="clip-days" class="swipe"></div>
+    <div id="clip-days"${tasksPriorityMode ? "" : ` class="swipe"`}></div>
     <div id="task-outreach"></div>`;
 
   const days = [todayISO(), addDaysISO(1)];
@@ -1282,6 +1313,16 @@ async function renderClips() {
     .order("scheduled_at", { ascending: true });
   const clipMap = await clipsBySlot(slots || []);
 
+  if (tasksPriorityMode) {
+    const items = (slots || []).map((s) => ({ s, clip: clipMap[s.id], ...clipPriority(s, clipMap[s.id]) }));
+    items.sort((a, b) => a.tier - b.tier ||
+      (new Date(a.s.scheduled_at || 0) - new Date(b.s.scheduled_at || 0)));
+    $("#clip-days").innerHTML = items.length
+      ? items.map(({ s, clip, reason }) => `
+        <div class="muted" style="margin:16px 0 6px">${esc(dayLabel(s.slot_date, days.indexOf(s.slot_date)))} · ${esc(reason)}</div>
+        ${slotCard(s, clip)}`).join("")
+      : `<div class="empty">Nothing planned.</div>`;
+  } else {
   $("#clip-days").innerHTML = days.map((iso, i) => {
     const day = (slots || []).filter((s) => s.slot_date === iso);
     // A day is done when it has clips and every clip on it is posted
@@ -1300,16 +1341,23 @@ async function renderClips() {
             : `<div class="empty">Nothing planned.</div>`}
       </section>`;
   }).join("");
+  }
 
   // Tasks shows ONLY today and tomorrow (David, Dec 4, 2026): clips
   // further out live on the Calendar weekly view, not here.
 
-  // Top jump buttons (David, Dec 4, 2026): decide right at the top,
-  // clips or outreach, and land straight on that section.
+  // Top buttons (David, Dec 4, 2026): one big Clips button on top,
+  // then Outreach and Priority clips side by side under it.
   const jc = $("#jump-clips");
   if (jc) jc.addEventListener("click", () => $("#clip-days")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   const jo = $("#jump-outreach");
   if (jo) jo.addEventListener("click", () => $("#task-outreach")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const tp = $("#toggle-priority");
+  if (tp) tp.addEventListener("click", () => {
+    tasksPriorityMode = !tasksPriorityMode;
+    try { sessionStorage.setItem("ccc-tasks-priority", tasksPriorityMode ? "1" : "0"); } catch (e) {}
+    renderTab(currentTab);
+  });
 
   // Outreach at the bottom of Tasks (David, Dec 4, 2026): today's list
   // plus anything still pending from earlier days, so nothing hides in
@@ -2122,6 +2170,8 @@ async function renderPlan() {
 // something works, anything David or Matthew need to know or do.
 // Pure cosmetic cleanups do NOT get an entry (David, Dec 2, 2026).
 const APP_UPDATES = [
+  { id: "2026-12-04-priority-clips", title: "Priority clips on Tasks", date: "Dec 4, 2026",
+    body: "The Tasks tab has a new button layout: one big Clips button on top, with Outreach and Priority clips side by side under it. Tap Priority clips and the tab drops the day swipe for a single list in the order things need you: clips and concepts waiting on your review first, then approved clips ready to schedule, then anything not requested yet, with building, scheduled, and posted settling below, each labeled with its day and what it is waiting on. Work straight down the list. Tap Priority clips again to go back to the day view." },
   { id: "2026-12-04-outreach-flow", title: "Outreach on Tasks: done means gone, and you stay put", date: "Dec 4, 2026",
     body: "On the Tasks tab, marking an outreach card done now clears it out of the list and you stay right where you are, with the next card in front of you, instead of being sent to the top. The progress count at the top of the section still tracks how many are done, and the Community page keeps the done cards in case you need Undo. The same stay-where-you-are fix now covers the Community page and decision votes too, which were quietly re-loading without it." },
   { id: "2026-12-04-keep-place-actions", title: "Acting on a card keeps your place", date: "Dec 4, 2026",
