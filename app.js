@@ -1381,9 +1381,9 @@ async function renderClips() {
         ? "Just the outreach. Work straight down: mark one done and it clears out, the next one is right there."
         : "Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
     <div class="row" style="gap:8px; margin-bottom:12px">
-      <button class="${tasksMode === "clips" ? "primary" : "ghost"}" id="mode-clips" style="flex:1">Clips</button>
-      <button class="${tasksMode === "outreach" ? "primary" : "ghost"}" id="mode-outreach" style="flex:1">Outreach</button>
-      <button class="${tasksMode === "priority" ? "primary" : "ghost"}" id="mode-priority" style="flex:1">Priority clips</button>
+      <div class="mode-wrap"><button class="${tasksMode === "clips" ? "primary" : "ghost"}" id="mode-clips">Clips</button><span class="mode-badge" id="badge-clips" hidden></span></div>
+      <div class="mode-wrap"><button class="${tasksMode === "outreach" ? "primary" : "ghost"}" id="mode-outreach">Outreach</button><span class="mode-badge" id="badge-outreach" hidden></span></div>
+      <div class="mode-wrap"><button class="${tasksMode === "priority" ? "primary" : "ghost"}" id="mode-priority">Priority</button><span class="mode-badge" id="badge-priority" hidden></span></div>
     </div>
     <div id="clip-days"${tasksMode === "clips" ? ` class="swipe"` : ""}></div>
     <div id="task-outreach"></div>`;
@@ -1396,14 +1396,30 @@ async function renderClips() {
     .order("scheduled_at", { ascending: true });
   const clipMap = await clipsBySlot(slots || []);
 
+  // Button badges (David, Dec 5, 2026): simple names, Clips /
+  // Outreach / Priority, each with a phone-style number bubble
+  // showing how much is pending. Clips counts today+tomorrow slots
+  // not yet posted; Priority counts the ones waiting on David next
+  // (review/approval, or approved and ready to schedule); Outreach
+  // counts open outreach items (set below, once that section loads).
+  const allItems = (slots || [])
+    .map((s) => ({ s, clip: clipMap[s.id], ...clipPriority(s, clipMap[s.id]) }))
+    .filter((it) => !(it.clip && it.clip.status === "posted"));
+  const setBadge = (id, n) => {
+    const b = $(id);
+    if (!b) return;
+    b.textContent = n > 99 ? "99+" : String(n);
+    b.hidden = !(n > 0);
+  };
+  setBadge("#badge-clips", allItems.length);
+  setBadge("#badge-priority", allItems.filter((it) => it.tier <= 1).length);
+
   if (tasksMode === "priority") {
     // One single column, scroll down only, one clip at a time in
     // the order it needs David (David, Dec 4, 2026). Posted clips
     // drop off this list entirely: they need nothing, and the next
     // clip that needs him leads.
-    const items = (slots || [])
-      .map((s) => ({ s, clip: clipMap[s.id], ...clipPriority(s, clipMap[s.id]) }))
-      .filter((it) => !(it.clip && it.clip.status === "posted"));
+    const items = [...allItems];
     items.sort((a, b) => a.tier - b.tier ||
       (new Date(a.s.scheduled_at || 0) - new Date(b.s.scheduled_at || 0)));
     $("#clip-days").innerHTML = items.length
@@ -1463,7 +1479,7 @@ async function renderClips() {
     outEl.innerHTML = html;
     wireOutreachButtons(rows, () => renderTab(currentTab));
   }
-  if (mo) mo.textContent = openCount ? `Outreach · ${openCount} open` : "Outreach · all done";
+  setBadge("#badge-outreach", openCount);
 }
 
 // Shared outreach card, used by the Community page and the Tasks tab.

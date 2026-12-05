@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-05-tasks-badges", title: "Tasks buttons: simpler names, with pending counts", date: "Dec 5, 2026",
+    body: "The three Tasks buttons are now just Clips, Outreach, and Priority. Each one carries a little number bubble on its corner, like the badge on a phone app, showing how much is pending there: clips not yet posted, outreach still open, and in Priority the clips waiting on you next. When a count hits zero, its bubble disappears." },
   { id: "2026-12-05-faster-and-error-watch", title: "Faster loading, and the app reports its own snags", date: "Dec 5, 2026",
     body: "Two under-the-hood upgrades. The app now loads its pictures and clip previews in batches instead of one request at a time, and it remembers the profile list instead of refetching it on every screen, so tabs open quicker. And if a page ever hits a snag on your phone or Matthew's, the app quietly sends Muse a note about what went wrong, so it can get fixed without either of you having to report it." },
   { id: "2026-12-04-tasks-modes", title: "Tasks has three modes: Clips, Outreach, Priority clips", date: "Dec 4, 2026",
