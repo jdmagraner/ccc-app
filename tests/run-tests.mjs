@@ -283,14 +283,26 @@ test("home graphs show the last 7 days, seven bars per platform", "Dec 6 (pendin
   excludes(app, "daysInMonthSoFar", "the month-so-far bar count came back");
 });
 
-test("home graph bars page the weeks; the header swipes platforms", "Dec 6 (Batch 2): David's zones — swiping ON THE BARS moves the graph week by week through all the stored days; swiping on the card header, where the platform name sits, moves to the next platform. If the bars ever hand their sideways drags to the outer scroller again, the weeks stop moving and the platforms jump instead", () => {
+test("home graph bars page the weeks; the header swipes platforms", "Dec 6 (Batch 2): David's zones — swiping ON THE BARS moves the graph week by week through all the stored days; swiping on the card header, where the platform name sits, moves to the next platform. If the bars ever hand their sideways drags to the outer scroller again, the weeks stop moving and the platforms jump instead. Batch 3, same day, deliberately changed the hint: the swipe did nothing for David in practice, so arrow buttons became the primary week control and the hint names them first — the swipe itself is unchanged", () => {
   includes(app, 'data-graph-bars="${esc(g.platform)}"', "the bars lost their paging zone marker");
   includes(app, 'data-graph-panel="${esc(g.platform)}"', "graph panels lost the marker the pager repaints through");
   includes(app, "homeWeekPages", "the per-platform week position is not kept across renders");
   includes(app, "const next = dx < 0 ? cur + 1 : cur - 1;", "bar swipes no longer page by whole weeks");
-  includes(app, "Swipe the bars to look at other weeks. Swipe sideways for the other platforms.", "the graph hint no longer names both swipe zones");
+  includes(app, "Use the arrows or swipe the bars to look at other weeks. Swipe sideways for the other platforms.", "the graph hint no longer names the arrows and both swipe zones");
   const css = read("styles.css");
   includes(css, ".home-bars { touch-action: pan-y;", "the bars can hand sideways drags to the outer platform swipe again");
+});
+
+test("home graph cards carry week arrow buttons with the dates between them", "Dec 6 (Batch 3): David swiped inside the bars on the TikTok card and nothing happened for him, and he wanted to see all the dates; his instruction was arrows as buttons if the swipe would not do it. The arrows are the primary week control now — one tap steps a card a whole week, the week's dates sit between them, and an arrow dims at the end of the stored history instead of vanishing (with Day rows only from Dec 2 there is one week today, and the control must still render)", () => {
+  includes(app, 'data-graph-older="${esc(g.platform)}"', "graph cards lost their Older week arrow");
+  includes(app, 'data-graph-newer="${esc(g.platform)}"', "graph cards lost their Newer week arrow");
+  includes(app, "wireGraphNav", "the arrow buttons are not wired to step the weeks");
+  includes(app, "home-graph-range", "the week's dates are not spelled out on the graph card");
+  includes(app, 'page >= pages.length - 1 ? "disabled" : ""', "the Older arrow no longer dims at the oldest stored week");
+  includes(app, 'page <= 0 ? "disabled" : ""', "the Newer arrow no longer dims on the current week");
+  const css = read("styles.css");
+  includes(css, ".graph-week-btn[disabled] { opacity: 0.35; }", "dimmed end-of-history arrows lost their styling");
+  includes(css, ".home-graph-nav {", "graph week navigation row styling missing");
 });
 
 test("home follower cards sit under the views graphs, one per platform", "Dec 6 (Batch 2): David asked for the follower count under the views cards, then stopped the graph version himself — with counts this small a graph tells him nothing; four cards, one per platform, current counts, YouTube read as subscribers", () => {
@@ -298,6 +310,14 @@ test("home follower cards sit under the views graphs, one per platform", "Dec 6 
   includes(app, "home-follower-card", "per-platform follower cards missing");
   includes(app, 'm["Followers"] !== undefined ? m["Followers"] : m["Subscribers"]', "follower counts no longer fall back to the YouTube subscribers row");
   includes(app, '"subscribers" : "followers"', "the YouTube card no longer calls its count subscribers");
+});
+
+test("home follower card text fits: smaller name and label, number size unchanged", "Dec 6 (Batch 3): David opened the Batch 2 follower cards on his phone and could not see Instagram completely or Facebook at all — four cards side by side clipped the platform names at the old sizes and the followers/subscribers label ran off the card. His fix: the name and the label get smaller, the number size stays exactly as it was because it looked good", () => {
+  includes(app, 'class="home-follower-label"', "the followers/subscribers label lost its own smaller class");
+  const css = read("styles.css");
+  includes(css, ".home-follower-name { font-size: 0.6rem;", "platform names on the follower cards are not at the smaller size");
+  includes(css, ".home-follower-label { font-size: 0.62rem;", "the followers/subscribers label is not at the smaller size");
+  includes(css, ".home-follower-num { font-size: 1.4rem;", "the follower count size changed; David said the number size was good");
 });
 
 test("home top clips shows the three best clips of all time with their media", "Dec 6 (Batch 2): David asked for a Top Clips section — the three best-performing clips ever posted, thumbnail and views, so he can see them at a glance; ranked from the stored Post rows, media resolved from the stored clips, placeholder when a top post has no clip in storage", () => {
@@ -310,6 +330,19 @@ test("home top clips shows the three best clips of all time with their media", "
   const css = read("styles.css");
   includes(css, ".topclip-video {", "top clip video styling missing");
   includes(css, ".home-followers {", "follower cards styling missing");
+});
+
+test("top clips stand on a podium: three small, winner in the middle, medals on", "Dec 6 (Batch 3): the Batch 2 Top Clips were three full-width players eating Home; David asked for all three small in one row with no swipe, podium style — first place in the middle and a little higher with the gold medal, second and third lower on the sides with silver and bronze — and a tap on a thumbnail still opens that clip full size", () => {
+  includes(app, 'class="home-topclips topclip-podium"', "Top Clips lost its podium row");
+  includes(app, "podiumOrder = [1, 0, 2]", "the podium no longer stands second, first, third, so the winner would not sit in the middle");
+  includes(app, "🥇", "the gold medal is gone");
+  includes(app, "🥈", "the silver medal is gone");
+  includes(app, "🥉", "the bronze medal is gone");
+  includes(app, "data-topclip-play", "podium thumbnails lost their full-size tap target");
+  includes(app, 'id="clip-lightbox"', "the full-size clip view is missing");
+  const css = read("styles.css");
+  includes(css, ".topclip-slot.place-2, .topclip-slot.place-3 { margin-top: 26px; }", "second and third place no longer stand lower than the winner");
+  includes(css, ".topclip-thumb {", "podium thumbnail styling missing");
 });
 
 test("wall of fame renders from stored data under More", "Dec 6 (pending-changes package): David asked for a Wall of Fame subtab under More showing CCC's best content moments, from the real stored numbers only", () => {

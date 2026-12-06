@@ -6,6 +6,12 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-top-clips-podium", title: "Top Clips: a podium now", date: "Dec 6, 2026",
+    body: "Top Clips took up too much of Home as three big players. Now the three best clips of all time stand small on a podium in one row: the winner in the middle and a little higher with the gold medal, second and third lower on either side with silver and bronze, each with its view count under it. Tap any thumbnail and that clip opens full size; tap the dark around it to close." },
+  { id: "2026-12-06-home-graph-arrows", title: "Home graphs: arrows step through the weeks", date: "Dec 6, 2026",
+    body: "Swiping inside the graph bars was not moving the weeks, so each platform graph card now has arrows: tap Older week or Newer week and that card steps a week at a time, with the week's dates spelled out between the arrows and the total following the week on screen. The arrows dim when there is no older week stored yet; our daily history starts December 2, so a second week appears on its own as the days stack up. The bars swipe still works where it works, and swiping the card's header still moves to the next platform." },
+  { id: "2026-12-06-follower-cards-fit", title: "Home follower cards: the names fit now", date: "Dec 6, 2026",
+    body: "The four follower cards under the views graphs were crowded at the old text sizes: Instagram was clipped and Facebook did not show at all, and the followers label ran off its card. The platform names and the followers / subscribers labels are smaller now, so every word fits inside its card. The counts themselves are the same size as before." },
   { id: "2026-12-06-home-graph-week-swipe", title: "Home graphs: swipe the bars to see other weeks", date: "Dec 6, 2026",
     body: "The platform graphs on Home showed the last 7 days and stopped there. Now the graph itself moves: swipe sideways on the bars and that card pages back a week at a time, through every day we have stored, with the dates and the total changing to the week you are looking at. Swipe back the other way to return to this week. The zones are separate on purpose: swiping on the bars moves the weeks, and swiping on the card's header, where the platform name sits, still moves you to the next platform." },
   { id: "2026-12-06-brother-talk-files", title: "Brother Talk: a plus button, and files too", date: "Dec 6, 2026",

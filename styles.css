@@ -1032,23 +1032,53 @@ div.quote { cursor: default; }
    still scrolls to the next platform. */
 .home-bars { touch-action: pan-y; cursor: grab; }
 /* Follower cards under the views graphs (Batch 2): one small card
-   per platform with its current count, no graph. */
-.home-followers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 2px; }
-.home-follower-card { margin-bottom: 0; padding: 10px 12px; min-width: 0; }
-.home-follower-name { font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   per platform with its current count, no graph. Batch 3 (Dec 6,
+   2026): four across clipped the names at the old sizes, so the
+   platform name and the followers/subscribers label wear smaller
+   sizes of their own; the count keeps the size David liked. */
+.home-followers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 2px; }
+.home-follower-card { margin-bottom: 0; padding: 8px; min-width: 0; }
+.home-follower-name { font-size: 0.6rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-follower-num { font-size: 1.4rem; font-weight: 800; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
-/* Top Clips on Home (Batch 2): the three best clips of all time,
-   each with the real clip playable in place, or a clean placeholder
-   when that post's clip is not in app storage. */
-.home-topclips { display: flex; flex-direction: column; gap: 12px; }
-.topclip-card { margin-bottom: 0; }
-.topclip-video { display: block; width: 100%; border-radius: 12px; background: #000; }
+.home-follower-label { font-size: 0.62rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Graph week arrows (Batch 3, Dec 6, 2026): the primary way to step
+   a graph card through its weeks — buttons, not a gesture — with
+   the week's dates spelled out between them. An arrow at the end
+   of the stored history dims instead of disappearing, so the
+   shape of the control is always there. */
+.home-graph-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.graph-week-btn { white-space: nowrap; }
+.graph-week-btn[disabled] { opacity: 0.35; }
+.home-graph-range { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Top Clips on Home (Batch 2; podium in Batch 3, Dec 6, 2026): the
+   three best clips of all time stand SMALL on a podium in one row —
+   first place in the middle and a little higher, second and third
+   lower on either side, each with its medal. Tapping a thumbnail
+   opens the clip full size in the lightbox; a clean placeholder
+   stands in when that post's clip is not in app storage. */
+.home-topclips { display: flex; gap: 10px; align-items: flex-start; }
+.topclip-slot { flex: 1 1 0; min-width: 0; text-align: center; }
+.topclip-slot.place-2, .topclip-slot.place-3 { margin-top: 26px; }
+.topclip-medal { font-size: 1.35rem; line-height: 1.1; }
+.topclip-thumb-btn { position: relative; display: block; width: 100%; padding: 0; margin-top: 6px; border: none; background: none; cursor: pointer; }
+.topclip-thumb { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 10px; background: #000; }
+.topclip-play {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 1.15rem;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+.topclip-title { font-size: 0.78rem; font-weight: 700; margin-top: 6px; line-height: 1.25; }
+.topclip-meta { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+.topclip-views { font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.topclip-video { max-width: 100%; max-height: 100%; border-radius: 12px; background: #000; }
 .topclip-placeholder {
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 9 / 16;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: 10px;
+  margin-top: 6px;
   background: var(--surface2, rgba(127, 127, 127, 0.12));
   color: var(--muted);
   font-size: 2.2rem;

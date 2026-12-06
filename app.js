@@ -1436,9 +1436,14 @@ async function renderHome() {
   }
   const homeGraphs = ANA_PLATFORMS.map((p) => ({ platform: p, pages: homeGraphData[p] }));
   const homeWeekTotal = homeGraphs.reduce((s, g) => s + (g.pages[0]?.total || 0), 0);
-  // One platform card's inside: heading, bars, hint. Rebuilt on its
-  // own when David pages that card's weeks, so the other cards and
-  // the sideways swipe never move.
+  // One platform card's inside: heading, bars, week arrows, hint.
+  // Rebuilt on its own when David pages that card's weeks, so the
+  // other cards and the sideways swipe never move. Batch 3 (David,
+  // Dec 6, 2026): the bars swipe did nothing for him in practice, so
+  // each card now carries ARROW BUTTONS as the primary way to step
+  // through the weeks, with the week's dates spelled out between
+  // them; the arrows dim at the ends of the stored history. The
+  // bars swipe stays as a second way, where it works.
   const homePanel = (p) => {
     const pages = homeGraphData[p];
     const page = Math.max(0, Math.min(homeWeekPages[p] || 0, pages.length - 1));
@@ -1458,13 +1463,22 @@ async function renderHome() {
                 <span class="home-bar-day">${x.day}</span>
               </div>`).join("")}
           </div>
-          <div class="muted" style="margin-top:6px">One bar per day, ${esc(g.platform)} only. Swipe the bars to look at other weeks. Swipe sideways for the other platforms.</div>`;
+          <div class="home-graph-nav">
+            <button type="button" class="ghost small graph-week-btn" data-graph-older="${esc(g.platform)}" ${page >= pages.length - 1 ? "disabled" : ""}>‹ Older week</button>
+            <span class="home-graph-range">${esc(shortDay(g.days[0].iso))} – ${esc(shortDay(g.days[6].iso))}</span>
+            <button type="button" class="ghost small graph-week-btn" data-graph-newer="${esc(g.platform)}" ${page <= 0 ? "disabled" : ""}>Newer week ›</button>
+          </div>
+          <div class="muted" style="margin-top:6px">One bar per day, ${esc(g.platform)} only. Use the arrows or swipe the bars to look at other weeks. Swipe sideways for the other platforms.</div>`;
   };
   // Follower cards (David, Dec 6, 2026, Batch 2): underneath the
   // views graphs, one card per platform with its CURRENT follower
   // count from the account rows — no graph; with counts this size a
   // graph would not tell him much (his words). YouTube counts
-  // subscribers, the others followers.
+  // subscribers, the others followers. Batch 3, same day: the four
+  // cards side by side clipped the platform names ("Instagram" cut,
+  // "Facebook" gone) and the followers label ran off the card, so
+  // the name and label wear smaller sizes of their own now; the
+  // number size David liked stays exactly as it was.
   const acctRows = {}; // platform -> { metric: value }
   for (const n of nums || []) {
     if (!ANA_PLATFORMS.includes(n.platform)) continue;
@@ -1481,7 +1495,7 @@ async function renderHome() {
           <span class="home-follower-name">${esc(p)}</span>
         </div>
         <div class="home-follower-num">${Number(v).toLocaleString()}</div>
-        <div class="muted">${p === "YouTube" ? "subscribers" : "followers"}</div>
+        <div class="home-follower-label">${p === "YouTube" ? "subscribers" : "followers"}</div>
       </div>`;
   }).join("");
   const followersHtml = followerCards ? `<div class="home-followers">${followerCards}</div>` : "";
@@ -1500,6 +1514,27 @@ async function renderHome() {
   // touch-action: pan-y in CSS, so a sideways drag that starts on
   // them is never handed to the outer scroller; the header keeps the
   // default, so a sideways drag there scrolls the swipe as always.
+  // The week arrows (David, Dec 6, 2026, Batch 3): buttons, not a
+  // gesture, so they work every time — one tap steps that card a
+  // whole week older or newer and repaints just that panel. They
+  // render even when only one week is stored (both dimmed), so the
+  // dates and the shape of the thing are there from day one.
+  const wireGraphNav = (root) => {
+    (root || document).querySelectorAll("[data-graph-older], [data-graph-newer]").forEach((btn) => {
+      if (btn.dataset.wired) return;
+      btn.dataset.wired = "1";
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.graphOlder || btn.dataset.graphNewer;
+        const pages = homeGraphData[p];
+        const cur = homeWeekPages[p] || 0;
+        const next = btn.hasAttribute("data-graph-older") ? cur + 1 : cur - 1;
+        if (next < 0 || next >= pages.length || next === cur) return;
+        homeWeekPages[p] = next;
+        const panel = document.querySelector(`[data-graph-panel="${p}"]`);
+        if (panel) { panel.innerHTML = homePanel(p); wireBars(panel); wireGraphNav(panel); }
+      });
+    });
+  };
   const wireBars = (root) => {
     (root || document).querySelectorAll("[data-graph-bars]").forEach((bars) => {
       if (bars.dataset.wired) return;
@@ -1519,18 +1554,24 @@ async function renderHome() {
         if (next < 0 || next >= pages.length || next === cur) return;
         homeWeekPages[p] = next;
         const panel = document.querySelector(`[data-graph-panel="${p}"]`);
-        if (panel) { panel.innerHTML = homePanel(p); wireBars(panel); }
+        if (panel) { panel.innerHTML = homePanel(p); wireBars(panel); wireGraphNav(panel); }
       });
     });
   };
   wireBars(document);
+  wireGraphNav(document);
 
-  // Top Clips (David, Dec 6, 2026, Batch 2): a section of its own
-  // under the numbers, the THREE best-performing clips of ALL TIME,
-  // each with the actual clip (thumbnail poster, tap to play) and
-  // its view count. Ranked from the same stored Post rows Analytics
-  // and the Wall of Fame read; a top post whose clip is not in app
-  // storage gets a clean placeholder, never a broken image.
+  // Top Clips (David, Dec 6, 2026, Batch 2; podium in Batch 3, same
+  // day): a section of its own under the numbers, the THREE
+  // best-performing clips of ALL TIME, ranked from the same stored
+  // Post rows Analytics and the Wall of Fame read. Batch 3: the
+  // full-width players took too much of Home, so the three now
+  // stand SMALL on a podium in one row — no swipe — the winner in
+  // the middle and a little higher with the gold medal, second and
+  // third lower on either side with silver and bronze. Tapping a
+  // thumbnail opens that clip full size. A top post whose clip is
+  // not in app storage gets a clean placeholder, never a broken
+  // image.
   const postByKey = {};
   (nums || []).forEach((n) => {
     (postByKey[n.platform] = postByKey[n.platform] || {})[n.metric] = n.value;
@@ -1547,25 +1588,55 @@ async function renderHome() {
   if (topClips.length) {
     const index = await postedClipIndex();
     await signClipMedia(topClips.map((p) => clipForPostTitle(index, p.title)));
+    const medals = ["🥇", "🥈", "🥉"];
+    const podiumOrder = [1, 0, 2]; // second, first, third: the winner stands in the middle
+    const topSlot = (rank) => {
+      const p = topClips[rank];
+      if (!p) return `<div class="topclip-slot place-${rank + 1}"></div>`;
+      const c = clipForPostTitle(index, p.title);
+      const media = c && c._signedUrl
+        ? `<button type="button" class="topclip-thumb-btn" data-topclip-play data-src="${esc(c._signedUrl)}" data-poster="${esc(c._thumbUrl || "")}" aria-label="Play ${esc(p.title)} full size">
+            ${c._thumbUrl
+              ? `<img class="topclip-thumb" src="${esc(c._thumbUrl)}" alt="">`
+              : `<video class="topclip-thumb" muted preload="metadata" playsinline src="${esc(c._signedUrl)}"></video>`}
+            <span class="topclip-play">▶</span>
+          </button>`
+        : `<div class="topclip-placeholder">♪</div>`;
+      return `
+        <div class="topclip-slot place-${rank + 1}">
+          <div class="topclip-medal">${medals[rank]}</div>
+          ${media}
+          <div class="topclip-title">${esc(p.title)}</div>
+          <div class="topclip-meta"><span class="ana-dot" style="background:${ANA_COLORS[p.platform] || "var(--muted)"}"></span><span>${esc(p.platform)}</span></div>
+          <div class="topclip-views">${(Number(p.metrics["Views"]) || 0).toLocaleString()} views</div>
+        </div>`;
+    };
     $("#home-topclips").innerHTML = `
       <h2 class="section-title">Top clips</h2>
-      <div class="home-topclips">
-      ${topClips.map((p) => {
-        const c = clipForPostTitle(index, p.title);
-        return `
-        <div class="card topclip-card">
-          ${c && c._signedUrl
-            ? `<video class="topclip-video" controls preload="metadata" playsinline src="${c._signedUrl}"${c._thumbUrl ? ` poster="${c._thumbUrl}"` : ""}></video>`
-            : `<div class="topclip-placeholder">♪</div>`}
-          <h3 style="margin-top:10px">${esc(p.title)}</h3>
-          <div class="row" style="align-items:baseline;gap:8px">
-            <span class="ana-dot" style="background:${ANA_COLORS[p.platform] || "var(--muted)"}"></span>
-            <span>${esc(p.platform)}</span>
-            <span class="value">${(Number(p.metrics["Views"]) || 0).toLocaleString()} views</span>
-          </div>
-        </div>`;
-      }).join("")}
+      <div class="home-topclips topclip-podium">
+        ${podiumOrder.map(topSlot).join("")}
+      </div>
+      <div id="clip-lightbox" class="img-lightbox hidden">
+        <video id="clip-lightbox-video" class="topclip-video" controls playsinline></video>
       </div>`;
+    // Tap a podium thumbnail and that clip opens full size; tap the
+    // dark backdrop to close it and stop the playback.
+    const clipBox = $("#clip-lightbox");
+    const clipVideo = $("#clip-lightbox-video");
+    document.querySelectorAll("[data-topclip-play]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!clipBox || !clipVideo) return;
+        clipVideo.src = btn.dataset.src || "";
+        if (btn.dataset.poster) clipVideo.poster = btn.dataset.poster;
+        else clipVideo.removeAttribute("poster");
+        clipBox.classList.remove("hidden");
+        clipVideo.play().catch(() => { /* autoplay refused: the controls are right there */ });
+      });
+    });
+    clipBox?.addEventListener("click", () => {
+      clipBox.classList.add("hidden");
+      if (clipVideo) { clipVideo.pause(); clipVideo.removeAttribute("src"); clipVideo.load(); }
+    });
   }
 }
 
