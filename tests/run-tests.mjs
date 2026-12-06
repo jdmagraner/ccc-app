@@ -129,5 +129,38 @@ test("alert landing repeats while media settles", "Dec 5: the Home alert for the
   includes(app, "[250, 600, 1200, 2000]", "the landing no longer repeats while media settles");
 });
 
+test("calendar week strip shows day summaries with post/story counts", "Dec 5: David's sketch — the Calendar week is a strip of day cells with counts only ('3 Posts / 2 Stories'), no full cards crammed inside the cells", () => {
+  includes(app, 'class="cal-strip"', "week strip container missing");
+  includes(app, "dayCounts(day)", "day cells no longer count posts and stories");
+  includes(app, "${c.posts} Posts<br>${c.stories} Stories", "day cell summary no longer reads 'N Posts / N Stories'");
+  includes(app, 'id="cal-detail"', "selected-day detail section missing below the strip");
+  includes(app, "Clips for the Week", "Clips for the Week section missing");
+  excludes(app, 'id="cal-week" class="swipe"', "the old swipe-of-full-cards calendar came back");
+});
+
+test("calendar day detail rows show platform and stage", "Dec 5: David wants every item's platform named and its stage visible in the Calendar detail, not just TikTok", () => {
+  includes(app, "function calRow(s, clip, anchored)", "compact calendar row renderer missing");
+  includes(app, "platformsLabel(s)", "calendar rows no longer name the platforms");
+  includes(app, "stagePillHTML(clip, s)", "calendar rows no longer show the stage pill");
+  includes(app, 'id="card-slot-${s.id}"', "detail rows lost the slot-card anchor the deep links land on");
+});
+
+test("platforms helper covers TikTok post, story, and 8 PM cross-post", "Dec 5: stories go to Instagram/Facebook and the 8 PM winner cross-post to Instagram/Facebook/YouTube; a story row mislabeled TikTok in old data must still read Instagram/Facebook", () => {
+  includes(app, "function slotPlatforms(s)", "platforms helper missing");
+  includes(app, 'if (s.slot_type === "story") return ["Instagram", "Facebook"]', "story platforms are not Instagram/Facebook");
+  includes(app, 'raw.split("/")', "multi-platform slot values are not split into named platforms");
+  includes(app, 'function isCrossPost(s) { return slotPlatforms(s).includes("YouTube"); }', "cross-post detection (YouTube in the destinations) missing");
+  includes(app, "Winner cross-post", "song-less cross-post slots have no readable title");
+});
+
+test("week dropdown reaches every stored week, no cutoff", "Dec 5: the week header is a working dropdown and a permanent history — weeks run from the earliest stored week forward with no 'last N weeks' cap, and past weeks render from the stored slots/clips", () => {
+  includes(app, 'id="cal-week-select"', "week dropdown missing");
+  includes(app, 'order("slot_date", { ascending: true }).limit(1)', "week list no longer starts at the earliest stored week");
+  includes(app, "for (let w = firstWeek; w <= lastWeek; w = addDaysToISO(w, 7))", "week list generation changed; it must step every week with no cap");
+  includes(app, "weekStartISO(today)", "current week is not the default week");
+  includes(app, "clip._signedUrl", "past-week detail rows no longer play the stored clip file");
+  excludes(app, 'id="cal-history"', "the old History section came back; the dropdown replaces it");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -794,6 +794,69 @@ div.quote { cursor: default; }
 }
 .plan-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .plan-main .muted { font-size: 0.78rem; }
+
+/* Calendar week strip (David, Dec 5, 2026, his sketch): the week
+   dropdown on top, one summary cell per day (date + post/story
+   counts only, no cards inside the cells), then compact detail
+   rows below for the tapped day. New classes only; the phone
+   day-column rules above stay exactly as they were. */
+.cal-week-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+.cal-week-head select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.cal-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 2px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  min-width: 0;
+}
+.cal-day-sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.cal-day-name { font-weight: 700; font-size: 0.82rem; white-space: nowrap; }
+.cal-day-counts { font-size: 0.68rem; line-height: 1.35; color: var(--muted); text-align: center; }
+.cal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  margin-bottom: 6px;
+}
+.cal-row-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cal-row-main .muted { font-size: 0.78rem; }
+.cal-row-video { flex: 0 0 100%; width: 100%; border-radius: 10px; }
 .talk-btn svg {
   width: 16px;
   height: 16px;

@@ -1040,17 +1040,61 @@ function conceptSection(c) {
     </div>`;
 }
 
+// Destination platforms (David, Dec 5, 2026, voice call + sketch):
+// everything CCC publishes must be visible in Tasks and Calendar,
+// with every platform named and the stage shown. The slots.platform
+// field stores the destinations joined with " / ": a TikTok post is
+// "TikTok", and the 8:00 PM winner cross-post is stored as
+// "Instagram / Facebook / YouTube" so one row names all three.
+// Story slots publish to Instagram and Facebook; older story rows
+// were mislabeled "TikTok", so a story slot always reads
+// Instagram / Facebook whatever its stored value says.
+function slotPlatforms(s) {
+  if (!s) return [];
+  if (s.slot_type === "story") return ["Instagram", "Facebook"];
+  const raw = String(s.platform || "TikTok");
+  return raw.split("/").map((p) => p.trim()).filter(Boolean);
+}
+function platformsLabel(s) { return slotPlatforms(s).join(" / "); }
+function isCrossPost(s) { return slotPlatforms(s).includes("YouTube"); }
+function slotKindLabel(s) { return s.slot_type === "story" ? "Story" : "Post"; }
+function slotTitle(s) {
+  if (s.songs?.title) return s.songs.title;
+  if (isCrossPost(s)) return "Winner cross-post";
+  if (s.slot_type === "story") return "Story";
+  return "Slot";
+}
+// Post/story counts for one day's slots, for the Calendar week strip.
+function dayCounts(daySlots) {
+  const posts = (daySlots || []).filter((s) => s.slot_type !== "story").length;
+  const stories = (daySlots || []).filter((s) => s.slot_type === "story").length;
+  return { posts, stories };
+}
+// A clip's style/format when it is known: named in the clip title or
+// its concept note (Cinematic, Scenery, Cartoon, Lyric card...).
+function clipStyle(clip) {
+  if (!clip) return "";
+  const hay = `${clip.title || ""} ${clip._conceptIdea || ""}`;
+  const m = hay.match(/cinematic|scenery|cartoon|lyric card|raw and intimate/i);
+  return m ? m[0].replace(/\b\w/g, (ch) => ch.toUpperCase()) : "";
+}
+// The stage pill for a calendar row: the clip's truthful stage when a
+// clip exists, otherwise the slot's own status.
+function stagePillHTML(clip, s) {
+  return clip ? displayPill(clip, s) : statusPill(s.status);
+}
+
 function slotCard(s, clip) {
   slotsCache[s.id] = s;
   if (clip) clipsCache[clip.id] = clip;
-  const name = s.songs?.title || "Slot";
+  const name = slotTitle(s);
   return `
     <div class="card" id="card-slot-${s.id}"${clip ? ` data-card-anchor="card-clip-${clip.id}"` : ""}>
       <div class="row between">
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
       </div>
-      <div class="muted">${esc(s.platform || "")} · ${esc(s.slot_type)}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
+      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
       ${clip ? statusBar(clip, s) : ""}
       ${clip ? conceptSection(clip) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
@@ -1666,51 +1710,146 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Calendar: today first. A horizontal swipe across the week starting
-// today; past days below as the record of what posted.
+// Calendar (David, Dec 5, 2026, voice call + his sketch): a WEEK STRIP
+// on top and the detail below it. The strip's header is a week
+// DROPDOWN ("Dec 6 - Dec 13"): picking a week, past weeks included,
+// re-renders the whole view for that week from the stored slots and
+// clips (nothing is archived away, so past weeks show what really
+// posted). Each day cell shows ONLY the date and its counts
+// ("3 Posts / 2 Stories", every platform counted). Tapping a day
+// selects it and its items open below the strip as compact rows:
+// kind, platforms, time, title, style when known, and the stage pill.
+// Under the day sits Clips for the Week. The old History section is
+// gone: the dropdown is the way back to past weeks.
 // ---------------------------------------------------------------------------
+let calendarWeekStart = null; // ISO Sunday of the selected week
+let calendarDay = null; // ISO of the selected day inside that week
+try {
+  calendarWeekStart = sessionStorage.getItem("ccc-calendar-week") || null;
+  calendarDay = sessionStorage.getItem("ccc-calendar-day") || null;
+} catch (e) { /* private mode: selection just will not persist */ }
+
+function isoFromDate(d) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function addDaysToISO(iso, n) {
+  const d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return isoFromDate(d);
+}
+function weekStartISO(iso) {
+  const d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() - d.getDay()); // back to Sunday
+  return isoFromDate(d);
+}
+
+// One compact calendar row: kind, platforms, time, title, style, stage.
+function calRow(s, clip, anchored) {
+  const style = clipStyle(clip);
+  return `
+  <div class="cal-row"${anchored ? ` id="card-slot-${s.id}"${clip ? ` data-card-anchor="card-clip-${clip.id}"` : ""}` : ""}>
+    <span class="cal-row-main">
+      <strong>${esc(slotKindLabel(s))} — ${esc(platformsLabel(s))}</strong>
+      <span class="muted">${esc(s.time_label || "")} — ${esc(slotTitle(s))}${style ? ` — ${esc(style)}` : ""}</span>
+    </span>
+    ${stagePillHTML(clip, s)}
+    ${talkButton("slot", s.id, slotTitle(s))}
+    ${anchored && clip && clip._signedUrl ? `<video class="cal-row-video" controls preload="none" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
+  </div>`;
+}
+
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">Swipe sideways through the week, starting today.</div>
-    <div id="cal-week" class="swipe"></div>
-    <h2 class="section-title">History</h2>
-    <div id="cal-history"></div>`;
+    <div class="muted" style="margin-bottom:8px">Pick a week up top, tap a day, and its posts and stories open below: every platform, with its stage. Past weeks are in the same dropdown.</div>
+    <div id="cal-strip"></div>
+    <div id="cal-detail"></div>
+    <h2 class="section-title">Clips for the Week</h2>
+    <div id="cal-week-clips"></div>`;
 
-  const week = [0, 1, 2, 3, 4, 5, 6].map((n) => addDaysISO(n));
+  // Week options: Sunday-anchored weeks from the earliest week that
+  // has slots through the latest week that has slots (the current
+  // week always included), so every stored week is reachable.
+  const [{ data: firstRows }, { data: lastRows }] = await Promise.all([
+    supa.from("slots").select("slot_date").order("slot_date", { ascending: true }).limit(1),
+    supa.from("slots").select("slot_date").order("slot_date", { ascending: false }).limit(1),
+  ]);
+  const today = todayISO();
+  const firstWeek = firstRows && firstRows.length ? weekStartISO(firstRows[0].slot_date) : weekStartISO(today);
+  let lastWeek = weekStartISO(today);
+  if (lastRows && lastRows.length) {
+    const lw = weekStartISO(lastRows[0].slot_date);
+    if (lw > lastWeek) lastWeek = lw;
+  }
+  const weekStarts = [];
+  for (let w = firstWeek; w <= lastWeek; w = addDaysToISO(w, 7)) weekStarts.push(w);
+  if (!calendarWeekStart || !weekStarts.includes(calendarWeekStart)) {
+    calendarWeekStart = weekStartISO(today);
+  }
+  const week = [0, 1, 2, 3, 4, 5, 6].map((n) => addDaysToISO(calendarWeekStart, n));
+  if (!calendarDay || !week.includes(calendarDay)) {
+    calendarDay = week.includes(today) ? today : week[0];
+  }
+
   const { data: weekSlots } = await supa
     .from("slots")
     .select("*, songs(title)")
     .in("slot_date", week)
     .order("scheduled_at", { ascending: true });
   const weekMap = await clipsBySlot(weekSlots || []);
-  $("#cal-week").innerHTML = week.map((iso, i) => {
-    const day = (weekSlots || []).filter((s) => s.slot_date === iso);
-    return `
-      <section class="day-col">
-        <h3 class="day-head">${esc(dayLabel(iso, i))}</h3>
-        ${day.length
-          ? day.map((s) => slotCard(s, weekMap[s.id])).join("")
-          : `<div class="empty">Nothing planned.</div>`}
-      </section>`;
-  }).join("");
+  const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const weekLabel = (start) => `${fmt(start)} - ${fmt(addDaysToISO(start, 7))}`;
 
-  const { data: past } = await supa
-    .from("slots")
-    .select("*, songs(title)")
-    .lt("slot_date", todayISO())
-    .order("slot_date", { ascending: false })
-    .order("scheduled_at", { ascending: true })
-    .limit(120);
-  if (!past || !past.length) {
-    $("#cal-history").innerHTML = `<div class="empty">Nothing posted yet.</div>`;
-    return;
-  }
-  const pastMap = await clipsBySlot(past);
-  const byDate = {};
-  for (const s of past) (byDate[s.slot_date] ||= []).push(s);
-  $("#cal-history").innerHTML = Object.entries(byDate).map(([date, day]) => `
-    <h3 class="section-title">${esc(dayLabel(date, -1))}</h3>
-    ${day.map((s) => slotCard(s, pastMap[s.id])).join("")}`).join("");
+  $("#cal-strip").innerHTML = `
+    <div class="cal-week-head">
+      <label for="cal-week-select">Week</label>
+      <select id="cal-week-select">
+        ${weekStarts.map((w) => `<option value="${w}"${w === calendarWeekStart ? " selected" : ""}>${esc(weekLabel(w))}</option>`).join("")}
+      </select>
+    </div>
+    <div class="cal-strip">
+      ${week.map((iso) => {
+        const day = (weekSlots || []).filter((s) => s.slot_date === iso);
+        const c = dayCounts(day);
+        const d = new Date(iso + "T12:00:00");
+        return `
+        <button type="button" class="cal-day${iso === calendarDay ? " cal-day-sel" : ""}" data-cal-day="${iso}">
+          <span class="cal-day-name">${esc(d.toLocaleDateString(undefined, { weekday: "short" }))} ${d.getDate()}</span>
+          <span class="cal-day-counts">${c.posts} Posts<br>${c.stories} Stories</span>
+        </button>`;
+      }).join("")}
+    </div>`;
+
+  const daySlots = (weekSlots || []).filter((s) => s.slot_date === calendarDay);
+  $("#cal-detail").innerHTML = `
+    <h3 class="day-head" style="margin-top:14px">${esc(dayLabel(calendarDay, week.indexOf(calendarDay)))}</h3>
+    ${daySlots.length
+      ? daySlots.map((s) => calRow(s, weekMap[s.id], true)).join("")
+      : `<div class="empty">Nothing planned this day.</div>`}`;
+
+  const weekClips = (weekSlots || []).filter((s) => weekMap[s.id]);
+  $("#cal-week-clips").innerHTML = weekClips.length
+    ? weekClips.map((s) => calRow(s, weekMap[s.id], false)).join("")
+    : `<div class="empty">No clips on this week yet. They appear here as they are requested and built.</div>`;
+
+  const sel = $("#cal-week-select");
+  if (sel) sel.addEventListener("change", () => {
+    calendarWeekStart = sel.value;
+    calendarDay = null;
+    try {
+      sessionStorage.setItem("ccc-calendar-week", calendarWeekStart);
+      sessionStorage.removeItem("ccc-calendar-day");
+    } catch (e) {}
+    forceTopOnce = true;
+    lastCardTap = null;
+    renderTab(currentTab);
+  });
+  document.querySelectorAll("[data-cal-day]").forEach((b) =>
+    b.addEventListener("click", () => {
+      calendarDay = b.dataset.calDay;
+      try { sessionStorage.setItem("ccc-calendar-day", calendarDay); } catch (e) {}
+      renderTab(currentTab);
+    }));
 }
 
 // ---------------------------------------------------------------------------
@@ -2285,7 +2424,7 @@ async function renderPlan() {
             <span class="plan-time">${esc(s.time_label || "")}</span>
             <span class="plan-main">
               <strong>${esc(s.songs?.title || "Slot")}</strong>
-              <span class="muted">${esc(s.songs?.album || "")} · ${esc(s.platform || "")} ${esc(s.slot_type || "")}</span>
+              <span class="muted">${esc(s.songs?.album || "")} · ${esc(platformsLabel(s))} ${esc(s.slot_type || "")}</span>
             </span>
             ${cs && cs.actionable ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
           </div>`;

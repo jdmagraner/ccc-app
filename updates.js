@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-05-calendar-week-all-platforms", title: "Calendar: week view up top, and every platform shows", date: "Dec 5, 2026",
+    body: "The Calendar now opens with the week at a glance: one cell per day showing just how much is on it, like 3 Posts and 2 Stories. Tap a day and its items open underneath as simple lines: what it is, where it posts, the time, the song, and what stage it is in. Under that, Clips for the Week lists the week's clips. The week header is a dropdown, and it is the permanent history: pick any week back to the very first one and you will see everything that posted that week, clips included, so anything can be found and reused later. And everything Cross Company Crew publishes is now on the Calendar and in Tasks, not just TikTok: Instagram and Facebook stories, and the 8 PM winner post on Instagram, Facebook, and YouTube, each with its platform named and its stage showing." },
   { id: "2026-12-05-alert-landing", title: "Alerts land on the exact card, and stay there", date: "Dec 5, 2026",
     body: "Tapping a Home alert for the 8:15 PM story was landing on the 7:30 PM clip above it: the cards above the target keep growing as their videos load, which pushed the right card down after the jump. The jump now repeats for a couple of seconds while everything settles, so you land on the card the alert names and stay on it. It lets go the moment you start scrolling yourself." },
   { id: "2026-12-05-tablet-view", title: "Tablet view: the app fills the iPad screen", date: "Dec 5, 2026",
