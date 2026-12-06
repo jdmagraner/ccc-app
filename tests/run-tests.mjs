@@ -254,6 +254,18 @@ test("home clip alerts only for today and tomorrow", "Dec 6: David saw Home noti
   excludes(app, '? "clips" : "calendar";\n    alerts.push({ tab, target: `card-clip-', "far-out ready clips are routed to Calendar alerts on Home again");
 });
 
+test("home monthly graphs are separate per platform in a sideways swipe, no tabs, no mixed graph", "Dec 6: David liked the monthly graph but not all platforms mixed into one; he first asked for tabs, then corrected himself minutes later: a swipe is easier. One graph card per platform, swipe sideways between them", () => {
+  includes(app, 'class="home-graph-swipe"', "home graphs are not in a sideways swipe container");
+  includes(app, "home-graph-panel", "per-platform graph panels missing");
+  includes(app, "homeGraphs = ANA_PLATFORMS.map", "graphs are no longer built one per platform");
+  includes(app, "Swipe sideways for the other platforms", "swipe hint missing from the graph cards");
+  excludes(app, "__homePlatform", "the tab version David replaced came back");
+  excludes(app, "views stacked by platform", "the mixed stacked graph came back");
+  const css = read("styles.css");
+  includes(css, ".home-graph-swipe {", "home graph swipe styling missing");
+  includes(css, "scroll-snap-type: x mandatory", "home graph swipe lost its snap scrolling");
+});
+
 test("home shows a monthly bar graph, not the platform number cards", "Dec 6: David said the Home numbers changed every day and told him nothing; he asked for a monthly graph, one bar per day, so he can see progress at a glance", () => {
   includes(app, 'id="home-chart"', "home chart container missing");
   includes(app, "home-bars", "monthly bar graph markup missing");

@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-home-graph-swipe", title: "Home graphs: one platform at a time, swipe between them", date: "Dec 6, 2026",
+    body: "The monthly graph on Home mixed all four platforms into one set of bars. Now each platform has its own graph card: TikTok, Instagram, Facebook, and YouTube, each in its own color, one bar per day of this month, with its own total and best day. Swipe sideways to move from one platform to the next. No tabs to tap, just swipe." },
   { id: "2026-12-06-home-month-graph", title: "Home: a monthly graph instead of numbers", date: "Dec 6, 2026",
     body: "The numbers on Home changed every day and did not tell you much at a glance, so they are gone from Home. In their place: a monthly bar graph, one bar per day of this month so far, views stacked by platform in each platform's color, with the month total on top and the best day so far named underneath. You can see the progress in one look. The full detailed numbers still live in Analytics, under More." },
   { id: "2026-12-06-home-alerts-today-tomorrow", title: "Home alerts: today and tomorrow only", date: "Dec 6, 2026",

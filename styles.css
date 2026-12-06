@@ -953,6 +953,9 @@ div.quote { cursor: default; }
 .home-bar { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: 26px; height: 120px; border-radius: 5px 5px 0 0; overflow: hidden; background: var(--surface2, rgba(127, 127, 127, 0.12)); }
 .home-bar-seg { display: block; width: 100%; flex: none; }
 .home-bar-day { font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.home-graph-swipe { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 10px; scrollbar-width: none; }
+.home-graph-swipe::-webkit-scrollbar { display: none; }
+.home-graph-panel { flex: 0 0 92%; scroll-snap-align: start; margin-bottom: 0; }
 .ana-post { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .ana-post:last-child { border-bottom: none; }
 .ana-post-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
