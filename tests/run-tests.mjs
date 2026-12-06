@@ -254,5 +254,15 @@ test("home clip alerts only for today and tomorrow", "Dec 6: David saw Home noti
   excludes(app, '? "clips" : "calendar";\n    alerts.push({ tab, target: `card-clip-', "far-out ready clips are routed to Calendar alerts on Home again");
 });
 
+test("home shows a monthly bar graph, not the platform number cards", "Dec 6: David said the Home numbers changed every day and told him nothing; he asked for a monthly graph, one bar per day, so he can see progress at a glance", () => {
+  includes(app, 'id="home-chart"', "home chart container missing");
+  includes(app, "home-bars", "monthly bar graph markup missing");
+  includes(app, "homeMonthTotal", "monthly total computation missing");
+  includes(app, "Best day so far", "graph lost its best-day summary");
+  excludes(app, 'id="home-numbers"', "the old Home numbers section came back");
+  const css = read("styles.css");
+  includes(css, ".home-bar {", "home bar styling missing");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

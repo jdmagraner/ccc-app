@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-home-month-graph", title: "Home: a monthly graph instead of numbers", date: "Dec 6, 2026",
+    body: "The numbers on Home changed every day and did not tell you much at a glance, so they are gone from Home. In their place: a monthly bar graph, one bar per day of this month so far, views stacked by platform in each platform's color, with the month total on top and the best day so far named underneath. You can see the progress in one look. The full detailed numbers still live in Analytics, under More." },
   { id: "2026-12-06-home-alerts-today-tomorrow", title: "Home alerts: today and tomorrow only", date: "Dec 6, 2026",
     body: "The alerts at the top of Home were running out to Dec 9, which crowded the page. Clip and schedule alerts now show only for today and tomorrow. Anything further out stays on the Calendar and joins Home when its day comes up. Decisions and anything else that needs you today still show right away, so nothing important waits." },
   { id: "2026-12-06-tasks-is-now-deck", title: "Tasks is now Deck", date: "Dec 6, 2026",

@@ -1240,8 +1240,8 @@ async function renderHome() {
       <img class="home-logo" id="hero-refresh" src="logo-round.jpg" alt="Cross Company Crew logo" title="Tap to refresh">
     </div>
     <div id="home-alerts"></div>
-    <h2 class="section-title">Numbers</h2>
-    <div id="home-numbers" class="numbers"></div>
+    <h2 class="section-title">This month</h2>
+    <div id="home-chart"></div>
     <h2 class="section-title">Quick access</h2>
     ${linkTiles(QUICK_LINKS)}
     <h2 class="section-title">Socials</h2>
@@ -1298,22 +1298,51 @@ async function renderHome() {
       </div>`).join("")
     : `<div class="empty">All clear. Nothing needs you right now.</div>`;
 
+  // This month at a glance (David, Dec 6, 2026): the old platform
+  // number cards changed every day and told him nothing at a glance,
+  // so Home now shows a monthly bar graph instead: one bar per day
+  // of this month so far, views stacked by platform, built from the
+  // same Day rows the analytics runs write ("Day · YYYY-MM-DD ·
+  // <Platform>", metric Views). The detailed numbers stay in
+  // Analytics, reached from More.
   const { data: nums } = await supa.from("live_numbers").select("*");
-  const platforms = [...new Set((nums || []).map((n) => n.platform))]
-    .filter((p) => ["TikTok", "YouTube", "Instagram", "Facebook"].includes(p));
-  $("#home-numbers").innerHTML = platforms.length
-    ? platforms.map((p) => `
-      <div class="card number-card">
-        <div class="muted" style="margin-bottom:4px">${esc(p)}</div>
-        ${(nums.filter((n) => n.platform === p)
-          .sort((a, b) => {
-            const ia = METRIC_ORDER.indexOf(a.metric), ib = METRIC_ORDER.indexOf(b.metric);
-            return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-          })
-          .map((n) =>
-          `<div class="metric-row"><span>${esc(n.metric)}</span><span class="value">${esc(n.value)}</span></div>`).join(""))}
-      </div>`).join("")
-    : `<div class="empty">No numbers yet. They appear here once Muse's analytics runs start writing them.</div>`;
+  const monthPrefix = todayISO().slice(0, 7);
+  const daysInMonthSoFar = Number(todayISO().slice(8, 10));
+  const homeDayTotals = {}; // dayISO -> { platform: views }
+  for (const n of nums || []) {
+    if (n.metric !== "Views") continue;
+    const m = String(n.platform || "").match(/^Day · (\d{4}-\d{2}-\d{2}) · (.+)$/);
+    if (!m || !m[1].startsWith(monthPrefix) || !ANA_PLATFORMS.includes(m[2])) continue;
+    (homeDayTotals[m[1]] = homeDayTotals[m[1]] || {})[m[2]] = Number(n.value) || 0;
+  }
+  const homeDays = [];
+  for (let d = 1; d <= daysInMonthSoFar; d++) {
+    const iso = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+    const per = homeDayTotals[iso] || {};
+    homeDays.push({ iso, day: d, per, total: ANA_PLATFORMS.reduce((s, p) => s + (per[p] || 0), 0) });
+  }
+  const homeMonthTotal = homeDays.reduce((s, x) => s + x.total, 0);
+  const homeMax = Math.max(1, ...homeDays.map((x) => x.total));
+  const homeBest = homeDays.reduce((a, b) => (b.total > (a?.total || 0) ? b : a), null);
+  const homeMonthName = new Date(`${todayISO()}T12:00:00`).toLocaleDateString("en-US", { month: "long" });
+  $("#home-chart").innerHTML = homeMonthTotal > 0
+    ? `<div class="card">
+        <div class="row between" style="align-items:baseline">
+          <h3>${esc(homeMonthName)} views</h3>
+          <span class="value">${homeMonthTotal.toLocaleString()} total</span>
+        </div>
+        <div class="home-bars">
+          ${homeDays.map((x) => `
+            <div class="home-bar-col" title="${esc(fmtDayISO(x.iso))}: ${x.total.toLocaleString()} views">
+              <span class="home-bar-value">${x.total > 0 ? x.total.toLocaleString() : ""}</span>
+              <span class="home-bar">${ANA_PLATFORMS.filter((p) => (x.per[p] || 0) > 0).map((p) => `<span class="home-bar-seg" style="height:${Math.max(4, Math.round(((x.per[p] || 0) / homeMax) * 100))}%;background:${ANA_COLORS[p]}"></span>`).join("")}</span>
+              <span class="home-bar-day">${x.day}</span>
+            </div>`).join("")}
+        </div>
+        <div class="ana-legend">${ANA_PLATFORMS.map((p) => `<span><span class="ana-dot" style="background:${ANA_COLORS[p]}"></span>${esc(p)}</span>`).join("")}</div>
+        <div class="muted" style="margin-top:6px">One bar per day, views stacked by platform.${homeBest && homeBest.total > 0 ? ` Best day so far: ${esc(fmtDayISO(homeBest.iso))} with ${homeBest.total.toLocaleString()} views.` : ""} Full numbers live in Analytics, under More.</div>
+      </div>`
+    : `<div class="empty">No daily views stored for this month yet. The graph appears here once Muse's analytics runs start writing them.</div>`;
 }
 
 // ---------------------------------------------------------------------------

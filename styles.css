@@ -947,6 +947,12 @@ div.quote { cursor: default; }
 .ana-day-seg { display: block; height: 100%; }
 .ana-day-total { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 40px; text-align: right; }
 .ana-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 0.82rem; color: var(--muted); }
+.home-bars { display: flex; align-items: flex-end; gap: 3px; margin-top: 10px; }
+.home-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.home-bar-value { font-size: 0.62rem; font-variant-numeric: tabular-nums; color: var(--muted); min-height: 0.8rem; white-space: nowrap; }
+.home-bar { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: 26px; height: 120px; border-radius: 5px 5px 0 0; overflow: hidden; background: var(--surface2, rgba(127, 127, 127, 0.12)); }
+.home-bar-seg { display: block; width: 100%; flex: none; }
+.home-bar-day { font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ana-post { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .ana-post:last-child { border-bottom: none; }
 .ana-post-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
