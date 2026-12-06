@@ -249,5 +249,10 @@ test("concept pill stays in one piece and the label is short", "Dec 6: the 'Conc
   includes(css, ".copy-head .pill { white-space: nowrap;", "the concept pill can wrap internally again");
 });
 
+test("home clip alerts only for today and tomorrow", "Dec 6: David saw Home notifications running out to Dec 9 and asked to keep Home uncluttered: clip/schedule alerts only for today and tomorrow, while decisions and today's missed slots still show", () => {
+  includes(app, "if (d !== todayISO() && d !== addDaysISO(1)) continue;", "home ready-clip alerts are no longer limited to today and tomorrow");
+  excludes(app, '? "clips" : "calendar";\n    alerts.push({ tab, target: `card-clip-', "far-out ready clips are routed to Calendar alerts on Home again");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

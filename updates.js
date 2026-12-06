@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-home-alerts-today-tomorrow", title: "Home alerts: today and tomorrow only", date: "Dec 6, 2026",
+    body: "The alerts at the top of Home were running out to Dec 9, which crowded the page. Clip and schedule alerts now show only for today and tomorrow. Anything further out stays on the Calendar and joins Home when its day comes up. Decisions and anything else that needs you today still show right away, so nothing important waits." },
   { id: "2026-12-06-tasks-is-now-deck", title: "Tasks is now Deck", date: "Dec 6, 2026",
     body: "The Tasks tab has a new name: Deck. Same tab, same today and tomorrow cards, same Clips, Outreach, and Priority buttons. Deck is just what is on deck for the day, and it is shorter." },
   { id: "2026-12-06-weekly-plan-names", title: "Weekly Plan: rows say what the thing is", date: "Dec 6, 2026",

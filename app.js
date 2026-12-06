@@ -1249,7 +1249,8 @@ async function renderHome() {
     <h2 class="section-title">Streaming</h2>
     ${linkTiles(STREAM_LINKS)}`;
 
-  // Alerts: clips waiting on approval, open decisions, missed slots today.
+  // Alerts: clips waiting on approval (today and tomorrow only, Dec 6,
+  // 2026), open decisions, missed slots today.
   // Sorted by when each one needs David (David, Dec 4, 2026): soonest on
   // top. A ready clip sorts by its slot's scheduled time, a missed slot by
   // its own time, a decision by when it was created.
@@ -1269,11 +1270,14 @@ async function renderHome() {
     for (const s of rslots || []) { slotTimes[s.id] = s.scheduled_at; slotDates[s.id] = s.slot_date; }
   }
   for (const c of ready || []) {
-    // Tasks carries only today and tomorrow; a ready clip further
-    // out lives on the Calendar, so send its alert there directly.
+    // Home alerts stay uncluttered (David, Dec 6, 2026): clip and
+    // schedule alerts show only for today and tomorrow. A ready clip
+    // further out lives on the Calendar and gets no Home alert until
+    // its day is today or tomorrow. Decisions and other things that
+    // need David today still show below, regardless of date.
     const d = slotDates[c.slot_id];
-    const tab = (d === todayISO() || d === addDaysISO(1)) ? "clips" : "calendar";
-    alerts.push({ tab, target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
+    if (d !== todayISO() && d !== addDaysISO(1)) continue;
+    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
   }
   const { data: openDecisions } = await supa
     .from("decisions").select("id, title, status, created_at").in("status", ["pending", "recorded"]);
