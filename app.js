@@ -1027,7 +1027,14 @@ function conceptSection(c, slot) {
   // those fields belong to posts, and showing them on a story let
   // edit notes land inside the card's copy by mistake.
   const isStory = !!slot && slot.slot_type === "story";
-  const parts = !isStory && c.caption ? splitCopy(c.caption) : null;
+  // Winner cross-post cards (David, Dec 6, 2026): the clip was
+  // already approved when it won, and the concept itself carries
+  // the winner note, what the clip is, the full caption, and the
+  // first comment. Splitting the caption into Hook / Caption /
+  // Hashtags lines underneath just repeats all of it and makes
+  // the card way too long, so cross-posts show the concept only.
+  const isXPost = !!slot && !isStory && isCrossPost(slot);
+  const parts = !isStory && !isXPost && c.caption ? splitCopy(c.caption) : null;
   return `
     <div class="copy-box">
       <div class="row between copy-head"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
@@ -1035,7 +1042,7 @@ function conceptSection(c, slot) {
       ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
       ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}
       ${parts && parts.tags ? `<div class="copy-line"><span class="copy-k">Hashtags</span> ${esc(parts.tags)}</div>` : ""}
-      ${!isStory && c.pinned_comment ? `<div class="copy-line"><span class="copy-k">Pinned comment</span> ${esc(c.pinned_comment)}</div>` : ""}
+      ${!isStory && !isXPost && c.pinned_comment ? `<div class="copy-line"><span class="copy-k">Pinned comment</span> ${esc(c.pinned_comment)}</div>` : ""}
       ${state.actionable ? `
       <div class="row" style="margin-top:8px">
         <button class="primary small" data-concept-approve="${c.id}">Approve concept</button>

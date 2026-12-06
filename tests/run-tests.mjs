@@ -212,12 +212,17 @@ test("community page has Outreach / Comments mode buttons with badges", "Dec 5: 
 test("story concept edit is notes-only; post fields stay on posts", "Dec 6: David edited the 1:30 PM story concept and his feedback landed in the card's Hook and Caption, because the story Edit form showed the post fields (hook, caption, hashtags, pinned comment) and saving wrote them into the clip's caption", () => {
   includes(app, "function conceptSection(c, slot)", "concept section no longer receives the slot, so it cannot tell a story from a post");
   includes(app, 'slot.slot_type === "story"', "story detection missing from the concept section");
-  includes(app, "const parts = !isStory && c.caption ? splitCopy(c.caption) : null", "story cards still split the caption into hook/caption/hashtags lines");
+  includes(app, "const parts = !isStory && !isXPost && c.caption ? splitCopy(c.caption) : null", "story cards still split the caption into hook/caption/hashtags lines");
   includes(app, 'data-story="1"', "the story flag no longer reaches the edit/save buttons");
   includes(app, '<label class="copy-k">Edit notes</label>', "story edit form lost its single Edit notes field");
   includes(app, 'if (conceptSave.dataset.story === "1")', "story save no longer branches away from the copy fields");
   const css = read("styles.css");
   includes(css, ".copy-line.idea-line { white-space: pre-line; }", "concept idea no longer keeps its line breaks, so sectioned concepts read cramped again");
+});
+
+test("winner cross-post cards show the concept only, no repeated copy lines", "Dec 6: David read the 8 PM Home Is Her Name cross-post card end to end and said it was way too long: the concept already carried the winner note, the clip, the full caption and the first comment, and then Hook / Caption / Hashtags / Pinned comment repeated the same copy underneath", () => {
+  includes(app, "const isXPost = !!slot && !isStory && isCrossPost(slot)", "cross-post detection missing from the concept section");
+  includes(app, "!isStory && !isXPost && c.pinned_comment", "cross-post cards still repeat the pinned comment line under the concept");
 });
 
 test("concept pill stays in one piece and the label is short", "Dec 6: the 'Concept edited, needs approval' pill was squeezed beside the Concept title into a tall two-line green blob; David asked for the bubble fixed", () => {

@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-crosspost-card-trim", title: "Winner cross-post cards: just what you need", date: "Dec 6, 2026",
+    body: "The 8 PM winner cross-post card was carrying the same copy twice: the concept held the winner note, what the clip is, the full caption, and the first comment, and then Hook, Caption, Hashtags, and Pinned comment repeated it all underneath, which made the card way too long. Cross-post cards now show just the concept: why this one won, the clip, the caption, and the first comment. The YouTube and posting detail sections are gone from the card too. The copy itself is still saved on the card for posting, it just is not printed twice." },
   { id: "2026-12-06-calendar-full-week", title: "Calendar: summary view on top, full week in cards below", date: "Dec 6, 2026",
     body: "The top of Calendar is now the summary view: the seven day cards showing what is on each day at a glance. Under it, the single-line lists are gone. The whole week now sits below the summary as full cards, the same design as Tasks, in the same sideways swipe, all seven days of whichever week is picked up top (Tasks still only carries today and tomorrow). Tap any line in the summary, like a 7:30 AM TikTok post or an Instagram story, and it takes you straight to that post's full card right here on Calendar. Posted days keep their cards on Calendar, so old weeks stay reusable." },
   { id: "2026-12-06-concept-pill-and-space", title: "Concept bubble fixed, and copy gets room on every card", date: "Dec 6, 2026",
