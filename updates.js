@@ -6,6 +6,14 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-home-graph-week-swipe", title: "Home graphs: swipe the bars to see other weeks", date: "Dec 6, 2026",
+    body: "The platform graphs on Home showed the last 7 days and stopped there. Now the graph itself moves: swipe sideways on the bars and that card pages back a week at a time, through every day we have stored, with the dates and the total changing to the week you are looking at. Swipe back the other way to return to this week. The zones are separate on purpose: swiping on the bars moves the weeks, and swiping on the card's header, where the platform name sits, still moves you to the next platform." },
+  { id: "2026-12-06-brother-talk-files", title: "Brother Talk: a plus button, and files too", date: "Dec 6, 2026",
+    body: "The camera button next to the message box is a plus now, because it is not just for photos anymore. Tap it to send a photo or a GIF like before, or a document or any file you want to share with each other: files land in the conversation as a chip with the file's name on it, and tapping the chip opens it. Photos still show right inside the chat, full size on a tap." },
+  { id: "2026-12-06-wall-of-fame-videos", title: "Wall of Fame: watch the clips right on the wall", date: "Dec 6, 2026",
+    body: "The Wall of Fame is more visual now. Every record that has a clip behind it shows the clip itself under its card: tap play and watch it again right there, the most-viewed post, the most saved and shared, the first save, and the biggest day's top post. Fan comments carry their post's thumbnail beside them when that clip is in the app. A record with no clip stored stays words and numbers, as before." },
+  { id: "2026-12-06-home-followers-top-clips", title: "Home: follower cards and Top Clips", date: "Dec 6, 2026",
+    body: "Two additions on Home. Under the views graphs sit four small follower cards, one per platform, with the current count on each: TikTok, Instagram, and Facebook followers, and YouTube subscribers. And a new section, Top Clips: the three best-performing clips of all time, each with the clip itself ready to play and its view count next to it, ranked from the real stored numbers." },
   { id: "2026-12-06-brother-talk-photos", title: "Brother Talk: photos and GIFs in the chat", date: "Dec 6, 2026",
     body: "Brother Talk has a little more life now: tap the camera button next to the message box to send a photo or a GIF, with a caption if you want one. Pictures show right inside the conversation, and tapping one opens it full size. Reactions still work on photo messages, double-tap as always." },
   { id: "2026-12-06-wall-of-fame", title: "New in More: Wall of Fame", date: "Dec 6, 2026",

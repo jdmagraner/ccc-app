@@ -739,6 +739,31 @@ div.quote { cursor: default; }
 /* Wall of Fame (Dec 6, 2026): fan comments stack inside their card. */
 .fame-comment { padding: 8px 0; border-top: 1px solid var(--border); }
 .fame-comment:first-of-type { border-top: none; }
+/* Batch 2 (Dec 6, 2026): the wall shows the clips themselves. The
+   playable video sits under its card's words; a fan comment carries
+   its post's thumbnail beside it when that clip is in storage. */
+.fame-video { display: block; width: 100%; border-radius: 12px; margin-top: 10px; background: #000; }
+.fame-comment.with-thumb { display: flex; gap: 10px; align-items: flex-start; }
+.fame-thumb { flex: 0 0 auto; width: 46px; height: 82px; object-fit: cover; border-radius: 8px; background: var(--surface2, rgba(127, 127, 127, 0.12)); }
+/* Brother Talk files (Batch 2, Dec 6, 2026): the attach button is a
+   plain plus now, not a camera, because it sends documents too; a
+   shared file renders as a tappable chip with its name. */
+.msg-attach-plus { font-size: 1.55rem; line-height: 1; font-weight: 600; }
+.msg-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.16);
+  border: 1px solid var(--border);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  word-break: break-all;
+}
 /* Decision cards: Yes / Nope / Edit up front, and a swipe-left tray
    behind the card with Archive (kept, restorable) and Delete (gone). */
 .dec-row {
@@ -998,6 +1023,36 @@ div.quote { cursor: default; }
 .home-graph-swipe { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 10px; scrollbar-width: none; }
 .home-graph-swipe::-webkit-scrollbar { display: none; }
 .home-graph-panel { flex: 0 0 92%; scroll-snap-align: start; margin-bottom: 0; }
+/* Batch 2 (Dec 6, 2026): the two swipe zones on a graph card. The
+   bars take sideways drags themselves (they page the weeks), so a
+   horizontal touch starting on them must not be handed to the
+   outer platform swipe: pan-y leaves vertical page scroll alone
+   and gives sideways drags to the bars' own pointer handlers. The
+   header keeps the default touch action, so a sideways drag there
+   still scrolls to the next platform. */
+.home-bars { touch-action: pan-y; cursor: grab; }
+/* Follower cards under the views graphs (Batch 2): one small card
+   per platform with its current count, no graph. */
+.home-followers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 2px; }
+.home-follower-card { margin-bottom: 0; padding: 10px 12px; min-width: 0; }
+.home-follower-name { font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-follower-num { font-size: 1.4rem; font-weight: 800; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
+/* Top Clips on Home (Batch 2): the three best clips of all time,
+   each with the real clip playable in place, or a clean placeholder
+   when that post's clip is not in app storage. */
+.home-topclips { display: flex; flex-direction: column; gap: 12px; }
+.topclip-card { margin-bottom: 0; }
+.topclip-video { display: block; width: 100%; border-radius: 12px; background: #000; }
+.topclip-placeholder {
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--surface2, rgba(127, 127, 127, 0.12));
+  color: var(--muted);
+  font-size: 2.2rem;
+}
 .ana-post { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .ana-post:last-child { border-bottom: none; }
 .ana-post-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }

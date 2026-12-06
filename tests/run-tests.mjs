@@ -276,11 +276,40 @@ test("home shows a bar graph, not the platform number cards", "Dec 6: David said
   includes(css, ".home-bar {", "home bar styling missing");
 });
 
-test("home graphs show the last 7 days, seven bars per platform", "Dec 6 (pending-changes package): the month-so-far graph showed six bars on Dec 6 and David asked for seven, the weekly picture, on every platform card", () => {
+test("home graphs show the last 7 days, seven bars per platform", "Dec 6 (pending-changes package): the month-so-far graph showed six bars on Dec 6 and David asked for seven, the weekly picture, on every platform card. Batch 2 the same day: the Day rows are no longer filtered to the current window, because the bars page back through every stored week; the current week still renders first, seven bars, headed Last 7 days", () => {
   includes(app, "for (let back = 6; back >= 0; back--) homeWindow.push(addDaysISO(-back));", "the rolling 7-day window is not built from today backwards");
-  includes(app, "homeWindow.includes(m[1])", "Day rows are no longer limited to the 7-day window");
+  includes(app, "homeGraphData", "per-platform week pages are not built from all the stored Day rows");
   includes(app, "${esc(g.platform)} · Last 7 days", "graph heading no longer names the 7-day window truthfully");
   excludes(app, "daysInMonthSoFar", "the month-so-far bar count came back");
+});
+
+test("home graph bars page the weeks; the header swipes platforms", "Dec 6 (Batch 2): David's zones — swiping ON THE BARS moves the graph week by week through all the stored days; swiping on the card header, where the platform name sits, moves to the next platform. If the bars ever hand their sideways drags to the outer scroller again, the weeks stop moving and the platforms jump instead", () => {
+  includes(app, 'data-graph-bars="${esc(g.platform)}"', "the bars lost their paging zone marker");
+  includes(app, 'data-graph-panel="${esc(g.platform)}"', "graph panels lost the marker the pager repaints through");
+  includes(app, "homeWeekPages", "the per-platform week position is not kept across renders");
+  includes(app, "const next = dx < 0 ? cur + 1 : cur - 1;", "bar swipes no longer page by whole weeks");
+  includes(app, "Swipe the bars to look at other weeks. Swipe sideways for the other platforms.", "the graph hint no longer names both swipe zones");
+  const css = read("styles.css");
+  includes(css, ".home-bars { touch-action: pan-y;", "the bars can hand sideways drags to the outer platform swipe again");
+});
+
+test("home follower cards sit under the views graphs, one per platform", "Dec 6 (Batch 2): David asked for the follower count under the views cards, then stopped the graph version himself — with counts this small a graph tells him nothing; four cards, one per platform, current counts, YouTube read as subscribers", () => {
+  includes(app, 'class="home-followers"', "follower cards container missing from Home");
+  includes(app, "home-follower-card", "per-platform follower cards missing");
+  includes(app, 'm["Followers"] !== undefined ? m["Followers"] : m["Subscribers"]', "follower counts no longer fall back to the YouTube subscribers row");
+  includes(app, '"subscribers" : "followers"', "the YouTube card no longer calls its count subscribers");
+});
+
+test("home top clips shows the three best clips of all time with their media", "Dec 6 (Batch 2): David asked for a Top Clips section — the three best-performing clips ever posted, thumbnail and views, so he can see them at a glance; ranked from the stored Post rows, media resolved from the stored clips, placeholder when a top post has no clip in storage", () => {
+  includes(app, 'id="home-topclips"', "Top Clips container missing from Home");
+  includes(app, "<h2 class=\"section-title\">Top clips</h2>", "Top Clips section heading missing");
+  includes(app, ".slice(0, 3)", "Top Clips is not limited to three");
+  includes(app, "postedClipIndex()", "Top Clips no longer resolves posts to stored clips");
+  includes(app, 'class="topclip-video"', "top clips do not render their playable clip");
+  includes(app, 'class="topclip-placeholder"', "a top post without a stored clip lost its clean placeholder");
+  const css = read("styles.css");
+  includes(css, ".topclip-video {", "top clip video styling missing");
+  includes(css, ".home-followers {", "follower cards styling missing");
 });
 
 test("wall of fame renders from stored data under More", "Dec 6 (pending-changes package): David asked for a Wall of Fame subtab under More showing CCC's best content moments, from the real stored numbers only", () => {
@@ -295,7 +324,6 @@ test("wall of fame renders from stored data under More", "Dec 6 (pending-changes
 
 test("brother talk carries photo and GIF messages", "Dec 6 (pending-changes package): David asked for image uploads in Brother Talk to give the chat more life; the messages table has no attachment column, so the link rides the actions log (verb chat_image) and the file lives in the clips bucket under chat/", () => {
   includes(app, 'id="msg-file"', "chat attach file input missing");
-  includes(app, 'accept="image/*"', "chat attach input no longer accepts images");
   includes(app, '"chat_image"', "attachment link rows are not written to the actions log");
   includes(app, "createSignedUrls(imgPaths, 3600)", "chat images are not resolved through batched signed URLs");
   includes(app, 'class="msg-img"', "chat images do not render inline in the bubble");
@@ -305,6 +333,28 @@ test("brother talk carries photo and GIF messages", "Dec 6 (pending-changes pack
   const css = read("styles.css");
   includes(css, ".msg-img {", "chat image styling missing");
   includes(css, ".img-lightbox {", "full-size image view styling missing");
+});
+
+test("brother talk attach is a plus and takes files, not just photos", "Dec 6 (Batch 2): David looked at the camera icon and asked for a plus instead, because the button is not just for photos — documents and files get shared in the chat too. The input must not go back to image-only, and files ride the same actions-log link (verb chat_file) as a tappable name chip", () => {
+  includes(app, 'class="msg-attach-plus"', "the attach button lost its plus icon");
+  includes(app, '<input id="msg-file" type="file" class="hidden">', "the chat attach input picked up a type restriction again; documents can no longer be picked (the avatar input keeps its own image-only accept, that one is fine)");
+  includes(app, '"chat_file"', "file attachments are not linked through the actions log");
+  includes(app, '"📎 File"', "file-only messages lost their placeholder body (also the push preview)");
+  includes(app, 'class="msg-file"', "shared files do not render as a name chip in the bubble");
+  includes(app, "chatFileName", "the file chip does not recover the shared file's name");
+  const css = read("styles.css");
+  includes(css, ".msg-file {", "file chip styling missing");
+});
+
+test("wall of fame entries show the actual posted clip", "Dec 6 (Batch 2): David liked every Wall of Fame category and asked to SEE the clip on it — tap and watch it again right there, with more graphics overall. Each fame card resolves its post to the stored clip by title; a record with no stored clip stays text, never a faked video", () => {
+  includes(app, "fameMedia(clipForPostTitle(clipIndex, p.title))", "fame cards no longer resolve their post to the stored clip");
+  includes(app, 'class="fame-video"', "the playable clip is missing from fame cards");
+  includes(app, "dayForPost", "the biggest-day card no longer finds that day's own top post");
+  includes(app, 'class="fame-thumb"', "fan comments lost their post thumbnails");
+  includes(app, "signClipMedia(clipIndex.clips)", "fame clip URLs are not resolved in one batch");
+  const css = read("styles.css");
+  includes(css, ".fame-video {", "fame video styling missing");
+  includes(css, ".fame-thumb {", "fame thumbnail styling missing");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
