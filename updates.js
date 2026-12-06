@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-05-calendar-day-columns", title: "Calendar: every day now lists its slots", date: "Dec 5, 2026",
+    body: "The week view at the top of Calendar is now a row of wide day columns you swipe through sideways, so the whole week does not have to squeeze onto one screen. Each day lists every planned slot for that day, one line per slot: what it is and where it posts, with its stage on the right (Scheduled, Approved, Posted), and under that the time, the song or story, and the style when there is one. The day's count sits in the column head, tapping a day still opens its full cards below, and the week dropdown still reaches back to every past week." },
   { id: "2026-12-05-community-buttons", title: "Community has Outreach and Comments buttons now", date: "Dec 5, 2026",
     body: "The Community page no longer makes you scroll past the whole outreach list to reach the comments. At the top there are now two buttons, the same style as Tasks: Outreach and Comments, each with a little number bubble showing what is pending. Outreach shows today's list plus anything still open from earlier days. Comments shows the ones waiting on your review first, then the latest comments. The counts at the very top still tell you how the day is going." },
   { id: "2026-12-05-analytics-platform", title: "Analytics looks like a real analytics page now", date: "Dec 5, 2026",

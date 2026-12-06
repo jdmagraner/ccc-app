@@ -129,10 +129,17 @@ test("alert landing repeats while media settles", "Dec 5: the Home alert for the
   includes(app, "[250, 600, 1200, 2000]", "the landing no longer repeats while media settles");
 });
 
-test("calendar week strip shows day summaries with post/story counts", "Dec 5: David's sketch — the Calendar week is a strip of day cells with counts only ('3 Posts / 2 Stories'), no full cards crammed inside the cells", () => {
-  includes(app, 'class="cal-strip"', "week strip container missing");
-  includes(app, "dayCounts(day)", "day cells no longer count posts and stories");
-  includes(app, "${c.posts} Posts<br>${c.stories} Stories", "day cell summary no longer reads 'N Posts / N Stories'");
+test("calendar week view lists every planned slot inside each day column", "Dec 5 evening: David clarified his sketch — each day in the week view shows each planned slot with its info (kind + platforms + stage, then time + title + style), in wide day columns he swipes through; the week does not have to fit on one screen", () => {
+  includes(app, 'class="cal-strip" id="cal-strip-scroll"', "week strip container missing");
+  includes(app, "dayCounts(day)", "day columns no longer count posts and stories");
+  includes(app, "${c.posts} Posts · ${c.stories} Stories", "day column head no longer reads 'N Posts · N Stories'");
+  includes(app, "function calEntry(s, clip)", "per-slot entry renderer missing");
+  includes(app, "cal-entry-top", "slot entries lost the kind/platform/stage line");
+  includes(app, "day.map((s) => calEntry(s, weekMap[s.id]))", "day columns no longer list every planned slot");
+  const css = read("styles.css");
+  includes(css, ".cal-strip {\n  display: flex;", "week strip is no longer a sideways swipe");
+  includes(css, "overflow-x: auto", "week strip no longer scrolls sideways");
+  includes(css, ".cal-day-col", "wide day column style missing");
   includes(app, 'id="cal-detail"', "selected-day detail section missing below the strip");
   includes(app, "Clips for the Week", "Clips for the Week section missing");
   excludes(app, 'id="cal-week" class="swipe"', "the old swipe-of-full-cards calendar came back");

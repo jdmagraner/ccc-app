@@ -1956,12 +1956,15 @@ document.addEventListener("click", async (e) => {
 // DROPDOWN ("Dec 6 - Dec 13"): picking a week, past weeks included,
 // re-renders the whole view for that week from the stored slots and
 // clips (nothing is archived away, so past weeks show what really
-// posted). Each day cell shows ONLY the date and its counts
-// ("3 Posts / 2 Stories", every platform counted). Tapping a day
-// selects it and its items open below the strip as compact rows:
-// kind, platforms, time, title, style when known, and the stage pill.
-// Under the day sits Clips for the Week. The old History section is
-// gone: the dropdown is the way back to past weeks.
+// posted). Each day is a wide column in a sideways swipe (the week
+// does NOT have to fit on one screen): the column head shows the
+// date and its counts ("3 Posts · 2 Stories", every platform
+// counted), and under it the day lists EVERY planned slot as a
+// compact entry: kind and platforms with the stage pill, then time,
+// title, and style when known. Tapping a day selects it and its
+// full rows open below the strip. Under the day sits Clips for the
+// Week. The old History section is gone: the dropdown is the way
+// back to past weeks.
 // ---------------------------------------------------------------------------
 let calendarWeekStart = null; // ISO Sunday of the selected week
 let calendarDay = null; // ISO of the selected day inside that week
@@ -1985,6 +1988,23 @@ function weekStartISO(iso) {
   return isoFromDate(d);
 }
 
+// One compact entry inside a day column of the week view (David,
+// Dec 5, 2026, clarifying his sketch): line one is the kind and the
+// platforms with the stage pill on the right, line two is the time,
+// the title, and the style when known. Ex: "Post — TikTok
+// (Scheduled)" / "7:30 AM — Pop's Culture — Cinematic".
+function calEntry(s, clip) {
+  const style = clipStyle(clip);
+  return `
+  <div class="cal-entry" data-cal-day="${s.slot_date}">
+    <span class="cal-entry-top">
+      <strong>${esc(slotKindLabel(s))} — ${esc(platformsLabel(s))}</strong>
+      ${stagePillHTML(clip, s)}
+    </span>
+    <span class="cal-entry-sub">${esc(s.time_label || "")} — ${esc(slotTitle(s))}${style ? ` — ${esc(style)}` : ""}</span>
+  </div>`;
+}
+
 // One compact calendar row: kind, platforms, time, title, style, stage.
 function calRow(s, clip, anchored) {
   const style = clipStyle(clip);
@@ -2002,7 +2022,7 @@ function calRow(s, clip, anchored) {
 
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">Pick a week up top, tap a day, and its posts and stories open below: every platform, with its stage. Past weeks are in the same dropdown.</div>
+    <div class="muted" style="margin-bottom:8px">Pick a week up top, then swipe sideways through the days: each day lists every planned slot with its platform and stage. Tap a day and its full cards open below. Past weeks are in the same dropdown.</div>
     <div id="cal-strip"></div>
     <div id="cal-detail"></div>
     <h2 class="section-title">Clips for the Week</h2>
@@ -2048,18 +2068,31 @@ async function renderCalendar() {
         ${weekStarts.map((w) => `<option value="${w}"${w === calendarWeekStart ? " selected" : ""}>${esc(weekLabel(w))}</option>`).join("")}
       </select>
     </div>
-    <div class="cal-strip">
+    <div class="cal-strip" id="cal-strip-scroll">
       ${week.map((iso) => {
         const day = (weekSlots || []).filter((s) => s.slot_date === iso);
         const c = dayCounts(day);
         const d = new Date(iso + "T12:00:00");
         return `
-        <button type="button" class="cal-day${iso === calendarDay ? " cal-day-sel" : ""}" data-cal-day="${iso}">
-          <span class="cal-day-name">${esc(d.toLocaleDateString(undefined, { weekday: "short" }))} ${d.getDate()}</span>
-          <span class="cal-day-counts">${c.posts} Posts<br>${c.stories} Stories</span>
-        </button>`;
+        <section class="cal-day-col${iso === calendarDay ? " cal-day-sel" : ""}">
+          <button type="button" class="cal-day-head" data-cal-day="${iso}">
+            <span class="cal-day-name">${esc(d.toLocaleDateString(undefined, { weekday: "short" }))} ${d.getDate()}</span>
+            <span class="cal-day-counts">${c.posts} Posts · ${c.stories} Stories</span>
+          </button>
+          <div class="cal-entries">
+            ${day.length
+              ? day.map((s) => calEntry(s, weekMap[s.id])).join("")
+              : `<div class="cal-entry cal-entry-empty">Nothing planned</div>`}
+          </div>
+        </section>`;
       }).join("")}
     </div>`;
+
+  // Start the swipe on the selected day's column (the week does not
+  // have to fit on one screen; David swipes to see the rest of it).
+  const stripEl = $("#cal-strip-scroll");
+  const selCol = stripEl && stripEl.querySelector(".cal-day-sel");
+  if (stripEl && selCol) stripEl.scrollLeft = Math.max(0, selCol.offsetLeft - 6);
 
   const daySlots = (weekSlots || []).filter((s) => s.slot_date === calendarDay);
   $("#cal-detail").innerHTML = `
