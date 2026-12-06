@@ -2753,12 +2753,16 @@ async function renderPlan() {
         ${day.length ? day.map((s) => {
           const c = clipMap[s.id];
           const cs = c ? conceptState(c) : null;
+          // Weekly Plan rows name what the thing actually is (David,
+          // Dec 6, 2026): the song title when there is one, "Story"
+          // for a story, "Winner cross-post" for the 8 PM post. The
+          // bare word "Slot" told him nothing about what posted.
           return `
           <div class="plan-row">
             <span class="plan-time">${esc(s.time_label || "")}</span>
             <span class="plan-main">
-              <strong>${esc(s.songs?.title || "Slot")}</strong>
-              <span class="muted">${esc(s.songs?.album || "")} · ${esc(platformsLabel(s))} ${esc(s.slot_type || "")}</span>
+              <strong>${esc(slotTitle(s))}</strong>
+              <span class="muted">${s.songs?.album ? `${esc(s.songs.album)} · ` : ""}${esc(platformsLabel(s))} · ${esc(slotKindLabel(s))}</span>
             </span>
             ${cs && cs.actionable ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
           </div>`;
