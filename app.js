@@ -2746,6 +2746,17 @@ async function renderArchived() {
 // its draft reply and Approve / Skip for David (the tap logs an
 // action; the manager sends or closes it on its next check). Then
 // the latest comments with what the manager did about each.
+// Mode buttons (David, Dec 5, 2026, with his screenshots): the
+// Community page gets the same top buttons as Tasks, Outreach /
+// Comments, each with a pending-count bubble, so the long outreach
+// list and the comments no longer sit in one long scroll. Outreach
+// is the default: he clears that first. The mode survives re-renders.
+let communityMode = "outreach";
+try {
+  communityMode = sessionStorage.getItem("ccc-community-mode") || "outreach";
+} catch (e) {}
+if (!["outreach", "comments"].includes(communityMode)) communityMode = "outreach";
+
 async function renderOutreach() {
   view().innerHTML = `<h2 class="section-title">Community</h2><div class="empty">Loading the community...</div>`;
   const today = addDaysISO(0);
@@ -2813,15 +2824,46 @@ async function renderOutreach() {
 
   const card = outreachCard;
 
-  view().innerHTML = `
-    <h2 class="section-title">Community</h2>
-    <p class="muted" style="margin-bottom:12px">Today so far: ${commsToday.length} comments handled &middot; ${repliesToday} replies sent &middot; ${reactionsToday} reactions given${held.length ? ` &middot; <strong>${held.length} waiting on you</strong>` : ""}.</p>
+  const openOutreach = todays.filter((i) => i.status === "pending").length + leftovers.length;
+  const outreachHtml = `
     <h2 class="section-title">Today's outreach</h2>
     <p class="muted" style="margin-bottom:12px">Ten accounts a day, picked by the Community Manager. Copy the comment, tap through to the post, paste it, like the post, then mark it done. <strong>${doneCount} of ${todays.length} done today.</strong></p>
     ${todays.length ? todays.map(card).join("") : `<div class="empty">Today's list is not in yet. It lands with the morning check, around 9 AM.</div>`}
-    ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(card).join("") : ""}
+    ${leftovers.length ? `<h2 class="section-title">Still open from earlier days</h2>` + leftovers.map(card).join("") : ""}`;
+  const commentsHtml = `
     ${held.length ? `<h2 class="section-title">Needs your review</h2>` + held.map(heldCard).join("") : ""}
-    ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}`;
+    ${latest.length ? `<h2 class="section-title">Latest comments</h2>` + latest.map(commentCard).join("") : ""}
+    ${!held.length && !latest.length ? `<div class="empty">No comments yet. The Community Manager checks at 9 AM and 9 PM.</div>` : ""}`;
+
+  view().innerHTML = `
+    <h2 class="section-title">Community</h2>
+    <p class="muted" style="margin-bottom:12px">Today so far: ${commsToday.length} comments handled &middot; ${repliesToday} replies sent &middot; ${reactionsToday} reactions given${held.length ? ` &middot; <strong>${held.length} waiting on you</strong>` : ""}.</p>
+    <div class="row" style="gap:8px; margin-bottom:12px">
+      <div class="mode-wrap"><button class="${communityMode === "outreach" ? "primary" : "ghost"}" id="comm-outreach">Outreach</button><span class="mode-badge" id="badge-comm-outreach" hidden></span></div>
+      <div class="mode-wrap"><button class="${communityMode === "comments" ? "primary" : "ghost"}" id="comm-comments">Comments</button><span class="mode-badge" id="badge-comm-comments" hidden></span></div>
+    </div>
+    ${communityMode === "comments" ? commentsHtml : outreachHtml}`;
+
+  const setCBadge = (id, n) => {
+    const b = $(id);
+    if (!b) return;
+    b.textContent = n > 99 ? "99+" : String(n);
+    b.hidden = !(n > 0);
+  };
+  setCBadge("#badge-comm-outreach", openOutreach);
+  setCBadge("#badge-comm-comments", held.length);
+
+  const setCMode = (m) => {
+    if (communityMode === m) { window.scrollTo(0, 0); return; }
+    communityMode = m;
+    try { sessionStorage.setItem("ccc-community-mode", m); } catch (e) {}
+    forceTopOnce = true;
+    renderTab(currentTab);
+  };
+  const co = $("#comm-outreach");
+  if (co) co.addEventListener("click", () => setCMode("outreach"));
+  const cc = $("#comm-comments");
+  if (cc) cc.addEventListener("click", () => setCMode("comments"));
 
   wireOutreachButtons(rows, () => renderTab(currentTab));
   view().querySelectorAll("[data-held-approve]").forEach((b) =>

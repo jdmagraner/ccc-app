@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-05-community-buttons", title: "Community has Outreach and Comments buttons now", date: "Dec 5, 2026",
+    body: "The Community page no longer makes you scroll past the whole outreach list to reach the comments. At the top there are now two buttons, the same style as Tasks: Outreach and Comments, each with a little number bubble showing what is pending. Outreach shows today's list plus anything still open from earlier days. Comments shows the ones waiting on your review first, then the latest comments. The counts at the very top still tell you how the day is going." },
   { id: "2026-12-05-analytics-platform", title: "Analytics looks like a real analytics page now", date: "Dec 5, 2026",
     body: "Analytics has graphs and buttons now. Tap a platform at the top (TikTok, Instagram, Facebook, or YouTube) and everything under it follows. There is a Views by day chart, then Today vs Yesterday: every video posted each day with its views, watch time, likes, comments, shares, and saves side by side, the day's winner marked, and whether it cleared the win floor of 5. Under that, Daily winners keeps the recent streak, Top songs ranks the songs by total views so you can see what the audience responds to, and Cross-post face-off puts each 8 PM winner's Instagram, Facebook, and YouTube numbers next to each other so you can see where it travels best. All of it is the real stored numbers, refreshed by the 9 AM and 9 PM checks." },
   { id: "2026-12-05-calendar-week-all-platforms", title: "Calendar: week view up top, and every platform shows", date: "Dec 5, 2026",

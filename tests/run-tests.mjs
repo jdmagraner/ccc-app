@@ -187,5 +187,14 @@ test("analytics extras: winner tracker, top songs, cross-post face-off", "Dec 5 
   includes(app, "Day · ", "daily-series feed convention for the analytics runs missing");
 });
 
+test("community page has Outreach / Comments mode buttons with badges", "Dec 5: David sent screenshots of the long Community scroll next to the Tasks buttons and asked for the same buttons on Community, so outreach and comments each get their own view", () => {
+  includes(app, 'id="comm-outreach"', "Community Outreach button missing");
+  includes(app, 'id="comm-comments"', "Community Comments button missing");
+  includes(app, 'id="badge-comm-outreach"', "Community outreach badge missing");
+  includes(app, 'id="badge-comm-comments"', "Community comments badge missing");
+  includes(app, "ccc-community-mode", "community mode no longer survives re-renders");
+  includes(app, 'communityMode === "comments" ? commentsHtml : outreachHtml', "community modes do not switch the sections");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
