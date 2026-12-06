@@ -1017,25 +1017,30 @@ function conceptState(c) {
   }
 }
 
-function conceptSection(c) {
+function conceptSection(c, slot) {
   // Posted cards stay clean: the concept did its job before the build.
   if (c.status === "posted") return "";
   const state = conceptState(c);
   if (!state) return "";
-  const parts = c.caption ? splitCopy(c.caption) : null;
+  // Story cards (David, Dec 6, 2026): the concept is just the idea
+  // text. Stories have no hook, caption, hashtags, or pinned comment;
+  // those fields belong to posts, and showing them on a story let
+  // edit notes land inside the card's copy by mistake.
+  const isStory = !!slot && slot.slot_type === "story";
+  const parts = !isStory && c.caption ? splitCopy(c.caption) : null;
   return `
     <div class="copy-box">
       <div class="row between"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
-      ${c._conceptIdea ? `<div class="copy-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
+      ${c._conceptIdea ? `<div class="copy-line idea-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
       ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
       ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}
       ${parts && parts.tags ? `<div class="copy-line"><span class="copy-k">Hashtags</span> ${esc(parts.tags)}</div>` : ""}
-      ${c.pinned_comment ? `<div class="copy-line"><span class="copy-k">Pinned comment</span> ${esc(c.pinned_comment)}</div>` : ""}
+      ${!isStory && c.pinned_comment ? `<div class="copy-line"><span class="copy-k">Pinned comment</span> ${esc(c.pinned_comment)}</div>` : ""}
       ${state.actionable ? `
       <div class="row" style="margin-top:8px">
         <button class="primary small" data-concept-approve="${c.id}">Approve concept</button>
         <button class="ghost small" data-concept-decline="${c.id}">Decline</button>
-        <button class="ghost small" data-concept-edit="${c.id}">Edit</button>
+        <button class="ghost small" data-concept-edit="${c.id}"${isStory ? ` data-story="1"` : ""}>Edit</button>
       </div>
       <div id="conceptedit-${c.id}"></div>` : ""}
     </div>`;
@@ -1097,7 +1102,7 @@ function slotCard(s, clip) {
       </div>
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
       ${clip ? statusBar(clip, s) : ""}
-      ${clip ? conceptSection(clip) : ""}
+      ${clip ? conceptSection(clip, s) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
       ${clip ? downloadRow(clip) : ""}
       ${clip ? copyRow(clip) : ""}
@@ -1308,7 +1313,7 @@ async function clipCard(c) {
       </div>
       <div class="muted">${esc(c.songs?.title || "")}</div>
       ${statusBar(c, slotRow)}
-      ${conceptSection(c)}
+      ${conceptSection(c, slotRow)}
       ${video}
       ${downloadRow(c)}
       ${copyRow(c)}
@@ -1916,6 +1921,20 @@ document.addEventListener("click", async (e) => {
     const id = conceptEdit.dataset.conceptEdit;
     const { data: c } = await supa.from("clips").select("*").eq("id", id).single();
     if (!c) return;
+    // Story cards (David, Dec 6, 2026): Edit opens ONE field, the
+    // edit notes. The hook / caption / hashtags / pinned comment
+    // fields are for editing posts and never show on a story.
+    if (conceptEdit.dataset.story === "1") {
+      $(`#conceptedit-${id}`).innerHTML = `
+      <div style="margin-top:6px">
+        <label class="copy-k">Edit notes</label>
+        <textarea id="ce-note-${id}" rows="3" placeholder="What should change?"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" data-concept-save="${id}" data-story="1">Save changes</button>
+        </div>
+      </div>`;
+      return;
+    }
     const parts = c.caption ? splitCopy(c.caption) : { hook: "", body: "", tags: "" };
     $(`#conceptedit-${id}`).innerHTML = `
       <div style="margin-top:6px">
@@ -1937,6 +1956,16 @@ document.addEventListener("click", async (e) => {
   const conceptSave = e.target.closest("[data-concept-save]");
   if (conceptSave) {
     const id = conceptSave.dataset.conceptSave;
+    // Story save (David, Dec 6, 2026): notes only. The note becomes
+    // the concept_edit action; the story's copy fields are never
+    // touched, so notes cannot land in the card's Hook or Caption.
+    if (conceptSave.dataset.story === "1") {
+      const note = $(`#ce-note-${id}`).value.trim();
+      if (!note) return;
+      await logAction("concept_edit", "clip", id, note);
+      renderTab(currentTab);
+      return;
+    }
     const caption = [
       $(`#ce-hook-${id}`).value.trim(),
       $(`#ce-body-${id}`).value.trim(),

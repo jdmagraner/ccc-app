@@ -203,5 +203,16 @@ test("community page has Outreach / Comments mode buttons with badges", "Dec 5: 
   includes(app, 'communityMode === "comments" ? commentsHtml : outreachHtml', "community modes do not switch the sections");
 });
 
+test("story concept edit is notes-only; post fields stay on posts", "Dec 6: David edited the 1:30 PM story concept and his feedback landed in the card's Hook and Caption, because the story Edit form showed the post fields (hook, caption, hashtags, pinned comment) and saving wrote them into the clip's caption", () => {
+  includes(app, "function conceptSection(c, slot)", "concept section no longer receives the slot, so it cannot tell a story from a post");
+  includes(app, 'slot.slot_type === "story"', "story detection missing from the concept section");
+  includes(app, "const parts = !isStory && c.caption ? splitCopy(c.caption) : null", "story cards still split the caption into hook/caption/hashtags lines");
+  includes(app, 'data-story="1"', "the story flag no longer reaches the edit/save buttons");
+  includes(app, '<label class="copy-k">Edit notes</label>', "story edit form lost its single Edit notes field");
+  includes(app, 'if (conceptSave.dataset.story === "1")', "story save no longer branches away from the copy fields");
+  const css = read("styles.css");
+  includes(css, ".copy-line.idea-line { white-space: pre-line; }", "concept idea no longer keeps its line breaks, so sectioned concepts read cramped again");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -771,6 +771,11 @@ div.quote { cursor: default; }
    (David, Dec 2, 2026). */
 .copy-line { margin-top: 10px; }
 .copy-line .copy-k { display: block; min-width: 0; margin-bottom: 1px; }
+/* Concept idea keeps its line breaks (David, Dec 6, 2026): the
+   sectioned concept text (ON-SCREEN COPY / LOOK / SOUND / POSTING)
+   read as one cramped block while the browser collapsed the
+   newlines it was written with. */
+.copy-line.idea-line { white-space: pre-line; }
 .copy-box input, .copy-box textarea { width: 100%; margin-top: 4px; }
 .pill-declined { background: #8c2b20; }
 /* Weekly Plan view (under More). */

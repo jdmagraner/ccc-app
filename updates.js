@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-story-edit-notes", title: "Story cards: Edit is just your notes now", date: "Dec 6, 2026",
+    body: "On a story card, tapping Edit on the concept now opens one simple field, Edit notes, and that is all. The hook, caption, hashtags, and pinned comment fields belong to posts, so they no longer show on stories, and notes you type can no longer land inside the story's concept by mistake. The 1:30 PM story card has been cleaned up to match the 8:00 AM one: concept text only. The concept text also keeps its line breaks now, so the sections sit with room between them instead of running together. Post cards keep their full set of fields, unchanged." },
   { id: "2026-12-05-calendar-day-columns", title: "Calendar: every day now lists its slots", date: "Dec 5, 2026",
     body: "The week view at the top of Calendar is now a row of wide day columns you swipe through sideways, so the whole week does not have to squeeze onto one screen. Each day lists every planned slot for that day, one line per slot: what it is and where it posts, with its stage on the right (Scheduled, Approved, Posted), and under that the time, the song or story, and the style when there is one. The day's count sits in the column head, tapping a day still opens its full cards below, and the week dropdown still reaches back to every past week." },
   { id: "2026-12-05-community-buttons", title: "Community has Outreach and Comments buttons now", date: "Dec 5, 2026",
