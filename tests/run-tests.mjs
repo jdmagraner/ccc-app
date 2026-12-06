@@ -305,11 +305,18 @@ test("home graph cards carry week arrow buttons with the dates between them", "D
   includes(css, ".home-graph-nav {", "graph week navigation row styling missing");
 });
 
-test("home follower cards sit under the views graphs, one per platform", "Dec 6 (Batch 2): David asked for the follower count under the views cards, then stopped the graph version himself — with counts this small a graph tells him nothing; four cards, one per platform, current counts, YouTube read as subscribers", () => {
+test("home follower cards sit above the views graphs, one per platform", "Dec 6 (Batch 2): David asked for follower cards, one per platform, current counts, YouTube read as subscribers — with counts this small a graph tells him nothing. Batch 4, same day: he moved the four cards ABOVE the views graphs, still under This month", () => {
   includes(app, 'class="home-followers"', "follower cards container missing from Home");
   includes(app, "home-follower-card", "per-platform follower cards missing");
   includes(app, 'm["Followers"] !== undefined ? m["Followers"] : m["Subscribers"]', "follower counts no longer fall back to the YouTube subscribers row");
   includes(app, '"subscribers" : "followers"', "the YouTube card no longer calls its count subscribers");
+  includes(app, "followersHtml + (hasDayData", "the follower cards no longer render above the views graphs");
+});
+
+test("home follower cards wear their platform color across the top, no dot", "Dec 6 (Batch 4): David drew it on a screenshot — the dot beside the platform name goes away and the platform color runs across the card's TOP border instead, the same accent styling the Home alert rows use on their left edge, so the name sits below the bar with the card's full width and fits", () => {
+  includes(app, 'home-follower-card" style="--fc:${ANA_COLORS[p]}"', "follower cards no longer carry their platform color");
+  const css = read("styles.css");
+  includes(css, "border-top: 4px solid var(--fc, var(--accent))", "the platform color bar across the follower card's top border is missing");
 });
 
 test("home follower card text fits: smaller name and label, number size unchanged", "Dec 6 (Batch 3): David opened the Batch 2 follower cards on his phone and could not see Instagram completely or Facebook at all — four cards side by side clipped the platform names at the old sizes and the followers/subscribers label ran off the card. His fix: the name and the label get smaller, the number size stays exactly as it was because it looked good", () => {

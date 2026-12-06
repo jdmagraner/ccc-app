@@ -1470,15 +1470,20 @@ async function renderHome() {
           </div>
           <div class="muted" style="margin-top:6px">One bar per day, ${esc(g.platform)} only. Use the arrows or swipe the bars to look at other weeks. Swipe sideways for the other platforms.</div>`;
   };
-  // Follower cards (David, Dec 6, 2026, Batch 2): underneath the
-  // views graphs, one card per platform with its CURRENT follower
-  // count from the account rows — no graph; with counts this size a
-  // graph would not tell him much (his words). YouTube counts
-  // subscribers, the others followers. Batch 3, same day: the four
-  // cards side by side clipped the platform names ("Instagram" cut,
-  // "Facebook" gone) and the followers label ran off the card, so
-  // the name and label wear smaller sizes of their own now; the
-  // number size David liked stays exactly as it was.
+  // Follower cards (David, Dec 6, 2026, Batch 2): one card per
+  // platform with its CURRENT follower count from the account rows —
+  // no graph; with counts this size a graph would not tell him much
+  // (his words). YouTube counts subscribers, the others followers.
+  // Batch 3, same day: the four cards side by side clipped the
+  // platform names ("Instagram" cut, "Facebook" gone) and the
+  // followers label ran off the card, so the name and label wear
+  // smaller sizes of their own now; the number size David liked
+  // stays exactly as it was. Batch 4, same day: the color dot is
+  // gone; each card carries its platform color as an accent bar
+  // across its TOP border (the alert rows' left-edge styling, moved
+  // to the top), the platform name sits below that bar with the
+  // card's full width to itself, and the cards moved above the
+  // views graphs, still under This month.
   const acctRows = {}; // platform -> { metric: value }
   for (const n of nums || []) {
     if (!ANA_PLATFORMS.includes(n.platform)) continue;
@@ -1489,24 +1494,22 @@ async function renderHome() {
     const v = m["Followers"] !== undefined ? m["Followers"] : m["Subscribers"];
     if (v === undefined) return "";
     return `
-      <div class="card home-follower-card">
-        <div class="row" style="align-items:center;gap:6px">
-          <span class="ana-dot" style="background:${ANA_COLORS[p]}"></span>
-          <span class="home-follower-name">${esc(p)}</span>
-        </div>
+      <div class="card home-follower-card" style="--fc:${ANA_COLORS[p]}">
+        <div class="home-follower-name">${esc(p)}</div>
         <div class="home-follower-num">${Number(v).toLocaleString()}</div>
         <div class="home-follower-label">${p === "YouTube" ? "subscribers" : "followers"}</div>
       </div>`;
   }).join("");
   const followersHtml = followerCards ? `<div class="home-followers">${followerCards}</div>` : "";
   const hasDayData = Object.keys(homeDayTotals).length > 0;
-  $("#home-chart").innerHTML = (hasDayData
+  // Batch 4 (David, Dec 6, 2026): the follower cards sit ABOVE the
+  // views graphs now, still under the This month heading.
+  $("#home-chart").innerHTML = followersHtml + (hasDayData
     ? `<div class="home-graph-swipe">
         ${homeGraphs.map((g) => `
         <div class="card home-graph-panel" data-graph-panel="${esc(g.platform)}">${homePanel(g.platform)}</div>`).join("")}
       </div>`
-    : `<div class="empty">No daily views stored yet. The graph appears here once Muse's analytics runs start writing them.</div>`)
-    + followersHtml;
+    : `<div class="empty">No daily views stored yet. The graph appears here once Muse's analytics runs start writing them.</div>`);
   // The two swipe zones (David, Dec 6, 2026, Batch 2, his words):
   // swiping ON THE BARS pages that card's weeks; swiping on the
   // card's header (or anywhere else on the card) moves the outer

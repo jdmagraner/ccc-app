@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-follower-cards-top-bar", title: "Home follower cards: color bar on top, and they moved up", date: "Dec 6, 2026",
+    body: "The four follower cards on Home wear their platform color differently now: the little dot next to the name is gone, and the color runs as a bar across the top of each card, the same accent style the alert rows use on their edge. The platform name sits under that bar with the whole card width to itself, so Instagram and Facebook fit clean. The cards also moved: they now sit above the views graphs, still under This month, so the counts are the first thing you see." },
   { id: "2026-12-06-top-clips-podium", title: "Top Clips: a podium now", date: "Dec 6, 2026",
     body: "Top Clips took up too much of Home as three big players. Now the three best clips of all time stand small on a podium in one row: the winner in the middle and a little higher with the gold medal, second and third lower on either side with silver and bronze, each with its view count under it. Tap any thumbnail and that clip opens full size; tap the dark around it to close." },
   { id: "2026-12-06-home-graph-arrows", title: "Home graphs: arrows step through the weeks", date: "Dec 6, 2026",

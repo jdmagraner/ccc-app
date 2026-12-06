@@ -1031,13 +1031,17 @@ div.quote { cursor: default; }
    header keeps the default touch action, so a sideways drag there
    still scrolls to the next platform. */
 .home-bars { touch-action: pan-y; cursor: grab; }
-/* Follower cards under the views graphs (Batch 2): one small card
-   per platform with its current count, no graph. Batch 3 (Dec 6,
-   2026): four across clipped the names at the old sizes, so the
-   platform name and the followers/subscribers label wear smaller
-   sizes of their own; the count keeps the size David liked. */
-.home-followers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 2px; }
-.home-follower-card { margin-bottom: 0; padding: 8px; min-width: 0; }
+/* Follower cards (Batch 2): one small card per platform with its
+   current count, no graph. Batch 3 (Dec 6, 2026): four across
+   clipped the names at the old sizes, so the platform name and the
+   followers/subscribers label wear smaller sizes of their own; the
+   count keeps the size David liked. Batch 4 (Dec 6, 2026): the
+   cards sit ABOVE the views graphs under This month, the color dot
+   is gone, and each card's platform color runs as a 4px accent bar
+   across its top border (the alert rows' left-edge styling moved
+   to the top), so the name below it gets the card's full width. */
+.home-followers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.home-follower-card { margin-bottom: 0; padding: 8px; min-width: 0; border-top: 4px solid var(--fc, var(--accent)); }
 .home-follower-name { font-size: 0.6rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-follower-num { font-size: 1.4rem; font-weight: 800; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .home-follower-label { font-size: 0.62rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
