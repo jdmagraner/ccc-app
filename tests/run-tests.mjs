@@ -266,14 +266,45 @@ test("home monthly graphs are separate per platform in a sideways swipe, no tabs
   includes(css, "scroll-snap-type: x mandatory", "home graph swipe lost its snap scrolling");
 });
 
-test("home shows a monthly bar graph, not the platform number cards", "Dec 6: David said the Home numbers changed every day and told him nothing; he asked for a monthly graph, one bar per day, so he can see progress at a glance", () => {
+test("home shows a bar graph, not the platform number cards", "Dec 6: David said the Home numbers changed every day and told him nothing; he asked for a bar graph, one bar per day, so he can see progress at a glance", () => {
   includes(app, 'id="home-chart"', "home chart container missing");
-  includes(app, "home-bars", "monthly bar graph markup missing");
-  includes(app, "homeMonthTotal", "monthly total computation missing");
+  includes(app, "home-bars", "bar graph markup missing");
+  includes(app, "homeWeekTotal", "7-day total computation missing");
   excludes(app, "Best day so far", "David asked for the best-day sentence off the Home graph cards; it was taking up space (Dec 6, v-11)");
   excludes(app, 'id="home-numbers"', "the old Home numbers section came back");
   const css = read("styles.css");
   includes(css, ".home-bar {", "home bar styling missing");
+});
+
+test("home graphs show the last 7 days, seven bars per platform", "Dec 6 (pending-changes package): the month-so-far graph showed six bars on Dec 6 and David asked for seven, the weekly picture, on every platform card", () => {
+  includes(app, "for (let back = 6; back >= 0; back--) homeWindow.push(addDaysISO(-back));", "the rolling 7-day window is not built from today backwards");
+  includes(app, "homeWindow.includes(m[1])", "Day rows are no longer limited to the 7-day window");
+  includes(app, "${esc(g.platform)} · Last 7 days", "graph heading no longer names the 7-day window truthfully");
+  excludes(app, "daysInMonthSoFar", "the month-so-far bar count came back");
+});
+
+test("wall of fame renders from stored data under More", "Dec 6 (pending-changes package): David asked for a Wall of Fame subtab under More showing CCC's best content moments, from the real stored numbers only", () => {
+  includes(app, "async function renderFame()", "Wall of Fame renderer missing");
+  includes(app, 'fame: renderFame', "Wall of Fame is not routed in renderTab");
+  includes(app, 'data-goto="fame"', "More has no Wall of Fame row");
+  includes(app, "Most-viewed post ever", "most-viewed card missing from the wall");
+  includes(app, "Biggest day ever", "biggest-day card missing from the wall");
+  includes(app, "Fan love", "fan comments card missing from the wall");
+  includes(app, 'from("community_comments")', "the wall no longer reads the stored comments");
+});
+
+test("brother talk carries photo and GIF messages", "Dec 6 (pending-changes package): David asked for image uploads in Brother Talk to give the chat more life; the messages table has no attachment column, so the link rides the actions log (verb chat_image) and the file lives in the clips bucket under chat/", () => {
+  includes(app, 'id="msg-file"', "chat attach file input missing");
+  includes(app, 'accept="image/*"', "chat attach input no longer accepts images");
+  includes(app, '"chat_image"', "attachment link rows are not written to the actions log");
+  includes(app, "createSignedUrls(imgPaths, 3600)", "chat images are not resolved through batched signed URLs");
+  includes(app, 'class="msg-img"', "chat images do not render inline in the bubble");
+  includes(app, "data-imgview", "chat images lost their full-size tap target");
+  includes(app, '"📷 Photo"', "image-only messages lost their photo placeholder body (also the push preview)");
+  includes(app, "supa.storage.from(\"clips\")\n      .upload(path, file", "chat image upload to storage missing");
+  const css = read("styles.css");
+  includes(css, ".msg-img {", "chat image styling missing");
+  includes(css, ".img-lightbox {", "full-size image view styling missing");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

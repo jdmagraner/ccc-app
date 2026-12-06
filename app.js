@@ -595,7 +595,7 @@ function renderTab(tab) {
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
   const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
-  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" || t === "outreach" ? "more" : t);
+  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" || t === "outreach" || t === "fame" ? "more" : t);
   const oi = order.indexOf(norm(currentTab));
   const ni = order.indexOf(norm(tab));
   if (oi >= 0 && ni >= 0 && oi !== ni) {
@@ -613,7 +613,7 @@ function renderTab(tab) {
   );
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
-     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach })[tab]();
+     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach, fame: renderFame })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.then(() => {
       if (keepPlace) restorePlace(keepPlace);
@@ -1298,11 +1298,12 @@ async function renderHome() {
       </div>`).join("")
     : `<div class="empty">All clear. Nothing needs you right now.</div>`;
 
-  // This month at a glance (David, Dec 6, 2026): the old platform
+  // The last 7 days at a glance (David, Dec 6, 2026): the old platform
   // number cards changed every day and told him nothing at a glance,
-  // so Home now shows a monthly bar graph instead: one bar per day
-  // of this month so far, built from the same Day rows the analytics
-  // runs write ("Day · YYYY-MM-DD · <Platform>", metric Views).
+  // so Home shows a bar graph instead: one bar per day for the last
+  // 7 days, built from the same Day rows the analytics runs write
+  // ("Day · YYYY-MM-DD · <Platform>", metric Views). It began as the
+  // month so far; David asked for seven days, not six, the same day.
   // David, later Dec 6: the platforms stay SEPARATE, not mixed in one
   // graph, and not tabs either (his correction minutes later): one
   // graph card per platform in a sideways SWIPE, each card showing
@@ -1310,22 +1311,25 @@ async function renderHome() {
   // move between TikTok, Instagram, Facebook, and YouTube. The
   // detailed numbers stay in Analytics, reached from More.
   const { data: nums } = await supa.from("live_numbers").select("*");
-  const monthPrefix = todayISO().slice(0, 7);
-  const daysInMonthSoFar = Number(todayISO().slice(8, 10));
+  // Seven days, not six (David, Dec 6, 2026, pending-changes package):
+  // each platform's graph shows the LAST 7 DAYS, today and the six
+  // before it, so there are always seven bars, the weekly picture.
+  // The card heading and total follow the window: "Last 7 days" and
+  // the sum of those seven days, never a month figure.
+  const homeWindow = []; // oldest first, today last
+  for (let back = 6; back >= 0; back--) homeWindow.push(addDaysISO(-back));
   const homeDayTotals = {}; // dayISO -> { platform: views }
   for (const n of nums || []) {
     if (n.metric !== "Views") continue;
     const m = String(n.platform || "").match(/^Day · (\d{4}-\d{2}-\d{2}) · (.+)$/);
-    if (!m || !m[1].startsWith(monthPrefix) || !ANA_PLATFORMS.includes(m[2])) continue;
+    if (!m || !homeWindow.includes(m[1]) || !ANA_PLATFORMS.includes(m[2])) continue;
     (homeDayTotals[m[1]] = homeDayTotals[m[1]] || {})[m[2]] = Number(n.value) || 0;
   }
   const homeGraphs = ANA_PLATFORMS.map((p) => {
-    const days = [];
-    for (let d = 1; d <= daysInMonthSoFar; d++) {
-      const iso = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+    const days = homeWindow.map((iso) => {
       const per = homeDayTotals[iso] || {};
-      days.push({ iso, day: d, total: per[p] || 0 });
-    }
+      return { iso, day: Number(iso.slice(8, 10)), total: per[p] || 0 };
+    });
     return {
       platform: p,
       days,
@@ -1333,14 +1337,13 @@ async function renderHome() {
       max: Math.max(1, ...days.map((x) => x.total)),
     };
   });
-  const homeMonthTotal = homeGraphs.reduce((s, g) => s + g.total, 0);
-  const homeMonthName = new Date(`${todayISO()}T12:00:00`).toLocaleDateString("en-US", { month: "long" });
-  $("#home-chart").innerHTML = homeMonthTotal > 0
+  const homeWeekTotal = homeGraphs.reduce((s, g) => s + g.total, 0);
+  $("#home-chart").innerHTML = homeWeekTotal > 0
     ? `<div class="home-graph-swipe">
         ${homeGraphs.map((g) => `
         <div class="card home-graph-panel">
           <div class="row between" style="align-items:baseline">
-            <h3><span class="ana-dot" style="background:${ANA_COLORS[g.platform]}"></span>${esc(g.platform)} · ${esc(homeMonthName)} views</h3>
+            <h3><span class="ana-dot" style="background:${ANA_COLORS[g.platform]}"></span>${esc(g.platform)} · Last 7 days</h3>
             <span class="value">${g.total.toLocaleString()} total</span>
           </div>
           <div class="home-bars">
@@ -1354,7 +1357,7 @@ async function renderHome() {
           <div class="muted" style="margin-top:6px">One bar per day, ${esc(g.platform)} only. Swipe sideways for the other platforms.</div>
         </div>`).join("")}
       </div>`
-    : `<div class="empty">No daily views stored for this month yet. The graph appears here once Muse's analytics runs start writing them.</div>`;
+    : `<div class="empty">No daily views stored for the last 7 days yet. The graph appears here once Muse's analytics runs start writing them.</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2407,11 +2410,17 @@ async function renderChat() {
     <div id="reply-chip"></div>
     <div id="msg-list"></div>
     <form id="msg-form" class="row">
+      <label class="btn ghost msg-attach" for="msg-file" aria-label="Attach a photo or GIF" title="Attach a photo or GIF">📷</label>
+      <input id="msg-file" type="file" accept="image/*" class="hidden">
       <textarea id="msg-body" rows="2" placeholder="Message…"></textarea>
       <button class="primary" type="submit">Send</button>
     </form>
+    <p id="msg-file-status" class="muted" role="status"></p>
     <div id="react-picker" class="react-picker hidden">
       ${REACTION_EMOJIS.map((e) => `<button type="button" class="react-opt" data-emoji="${e}">${e}</button>`).join("")}
+    </div>
+    <div id="img-lightbox" class="img-lightbox hidden">
+      <img id="img-lightbox-img" alt="Photo shared in Brother Talk, full size">
     </div>`;
 
   if (pendingCardRef) {
@@ -2451,6 +2460,35 @@ async function renderChat() {
     slot.count += 1;
     if (r.user_id === session.user.id) slot.mine = true;
   });
+
+  // Image attachments (David, Dec 6, 2026, pending-changes package):
+  // Brother Talk can carry photos and GIFs now. The messages table has
+  // no attachment column, and adding one needs a dashboard SQL run, so
+  // the link lives in the actions log instead: one row per image with
+  // verb "chat_image", card_type "message", card_id = the message id,
+  // body = the storage path inside the private clips bucket (chat/
+  // prefix). The file itself uploads to that bucket and renders here
+  // through a signed URL, batched like the clip URLs. A message with
+  // an image and no words carries the body "📷 Photo", which is also
+  // exactly what its push notification preview shows.
+  const msgIds = (msgs || []).map((m) => m.id);
+  const imgByMsg = {}; // message id -> storage path
+  if (msgIds.length) {
+    const { data: imgRows } = await supa
+      .from("actions")
+      .select("card_id, body")
+      .eq("verb", "chat_image")
+      .eq("card_type", "message")
+      .in("card_id", msgIds);
+    (imgRows || []).forEach((r) => { if (r.body) imgByMsg[r.card_id] = r.body; });
+  }
+  const imgPaths = Object.values(imgByMsg);
+  const imgUrls = {}; // storage path -> signed url
+  if (imgPaths.length) {
+    const { data: signed } = await supa.storage.from("clips").createSignedUrls(imgPaths, 3600);
+    (signed || []).forEach((s) => { if (s.path && s.signedUrl) imgUrls[s.path] = s.signedUrl; });
+  }
+  const imgUrlFor = (m) => (imgByMsg[m.id] ? imgUrls[imgByMsg[m.id]] : null);
 
   // Resolve each message's card reference into a real label (what the card
   // actually is) so the chip in the thread says what it points at.
@@ -2514,7 +2552,8 @@ async function renderChat() {
           ${m.card_type === "message" ? (quoted
             ? `<button class="quote" type="button" data-quotejump="${quoted.id}"><strong>${esc(quoted.profiles?.display_name || "…")}</strong> · ${esc(quoted.body.slice(0, 80))}</button>`
             : `<div class="quote">Original message deleted</div>`) : ""}
-          <div>${esc(m.body)}</div>
+          ${imgUrlFor(m) ? `<img class="msg-img" src="${esc(imgUrlFor(m))}" alt="Photo shared in Brother Talk" data-imgview="${esc(imgUrlFor(m))}">` : ""}
+          ${imgByMsg[m.id] && m.body === "📷 Photo" ? "" : `<div>${esc(m.body)}</div>`}
           ${m.card_type && m.card_type !== "message" ? (refLabels[m.card_id]
             ? `<button class="ref" type="button" data-refjump="${refTabs[m.card_type] || "home"}">Re: ${esc(refLabels[m.card_id])}</button>`
             : `<span class="ref">Re: ${esc(m.card_type)}</span>`) : ""}
@@ -2532,6 +2571,13 @@ async function renderChat() {
   const closeSwipe = (el) => { el.style.transition = "transform 0.18s ease"; el.style.transform = ""; el.parentElement?.classList.remove("swiping", "open"); };
   const deleteMessage = async (id) => {
     if (!confirm("Delete this message?")) return;
+    // An image message also loses its attachment link row and the
+    // stored file, so nothing orphaned stays behind in the bucket.
+    if (imgByMsg[id]) {
+      await supa.from("actions").delete()
+        .eq("verb", "chat_image").eq("card_type", "message").eq("card_id", id);
+      await supa.storage.from("clips").remove([imgByMsg[id]]);
+    }
     await supa.from("messages").delete().eq("id", id);
     renderChat();
   };
@@ -2645,16 +2691,70 @@ async function renderChat() {
     el.addEventListener("pointercancel", () => { lastTapAt = 0; });
   });
 
+  // Tap a chat photo to see it full size; tap the backdrop to close.
+  const lightbox = $("#img-lightbox");
+  document.querySelectorAll("#msg-list [data-imgview]").forEach((img) =>
+    img.addEventListener("click", () => {
+      const full = $("#img-lightbox-img");
+      if (full) full.src = img.dataset.imgview;
+      lightbox?.classList.remove("hidden");
+    }));
+  lightbox?.addEventListener("click", () => lightbox.classList.add("hidden"));
+
+  // Sending: words, a photo/GIF, or both. Picking a file sends it
+  // right away (with whatever is typed as its caption), so the flow
+  // stays one tap, like every other chat app.
+  const sendChatMessage = async (body, imagePath) => {
+    const { data: inserted, error } = await supa.from("messages").insert({
+      sender_id: session.user.id,
+      body: body || "📷 Photo",
+      card_type: pendingReply ? "message" : (pendingCardRef?.card_type ?? null),
+      card_id: pendingReply ? pendingReply.id : (pendingCardRef?.card_id ?? null),
+    }).select("id").single();
+    if (error || !inserted) return false;
+    if (imagePath) {
+      await logAction("chat_image", "message", inserted.id, imagePath);
+    }
+    return true;
+  };
   $("#msg-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const body = $("#msg-body").value.trim();
     if (!body) return;
-    await supa.from("messages").insert({
-      sender_id: session.user.id,
-      body,
-      card_type: pendingReply ? "message" : (pendingCardRef?.card_type ?? null),
-      card_id: pendingReply ? pendingReply.id : (pendingCardRef?.card_id ?? null),
-    });
+    await sendChatMessage(body, null);
+    pendingCardRef = null;
+    pendingReply = null;
+    renderChat();
+  });
+  $("#msg-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const status = $("#msg-file-status");
+    if (!file.type.startsWith("image/")) {
+      if (status) status.textContent = "That is not an image file.";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      if (status) status.textContent = "That image is too big. Keep it under about 10 MB.";
+      return;
+    }
+    if (status) status.textContent = "Sending photo…";
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const path = `chat/${session.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error: upErr } = await supa.storage.from("clips")
+      .upload(path, file, { contentType: file.type, upsert: false });
+    if (upErr) {
+      if (status) status.textContent = `Photo did not send: ${upErr.message}`;
+      return;
+    }
+    const caption = $("#msg-body")?.value.trim() || "";
+    const ok = await sendChatMessage(caption, path);
+    if (!ok) {
+      await supa.storage.from("clips").remove([path]);
+      if (status) status.textContent = "Photo did not send. Try again.";
+      return;
+    }
     pendingCardRef = null;
     pendingReply = null;
     renderChat();
@@ -2917,6 +3017,140 @@ async function renderArchived() {
     }));
 }
 
+// Wall of Fame (reached from More; David, Dec 6, 2026, pending-changes
+// package): the highlights wall for CCC content, the records worth
+// keeping. Everything on it is computed from the stored rows the
+// analytics and community runs already write (live_numbers Post/Day
+// rows, community_comments) — nothing is invented, and a category
+// with no data behind it simply does not get a card.
+async function renderFame() {
+  view().innerHTML = `<h2 class="section-title">Wall of Fame</h2>
+    <div class="empty">Loading the wall...</div>`;
+  const { data: numbers } = await supa.from("live_numbers").select("*");
+  const { data: comments } = await supa
+    .from("community_comments")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  // Per-post records from the stored "Post · ..." rows, same shape
+  // Analytics reads.
+  const byKey = {};
+  (numbers || []).forEach((n) => {
+    (byKey[n.platform] = byKey[n.platform] || {})[n.metric] = n.value;
+  });
+  const posts = [];
+  Object.keys(byKey).forEach((key) => {
+    const parsed = anaParsePostKey(key);
+    if (parsed) posts.push({ ...parsed, metrics: byKey[key] });
+  });
+  const num = (m, k) => Number(m[k]) || 0;
+
+  const cards = [];
+  const fameCard = (label, inner) => `
+    <div class="card fame-card">
+      <div class="muted">${esc(label)}</div>
+      ${inner}
+    </div>`;
+
+  // Most-viewed post ever, from the stored post rows.
+  const byViews = posts.filter((p) => p.metrics["Views"] !== undefined)
+    .sort((a, b) => num(b.metrics, "Views") - num(a.metrics, "Views"));
+  if (byViews.length) {
+    const p = byViews[0];
+    cards.push(fameCard("Most-viewed post ever", `
+      <h3>${esc(p.title)}</h3>
+      <div class="row" style="align-items:baseline;gap:8px">
+        <span class="ana-dot" style="background:${ANA_COLORS[p.platform] || "var(--muted)"}"></span>
+        <span>${esc(p.platform)}</span>
+        <span class="value">${num(p.metrics, "Views").toLocaleString()} views</span>
+      </div>`));
+  }
+
+  // Most saves + shares: the post people kept, not just watched.
+  const byKept = posts
+    .map((p) => ({ p, kept: anaPrimary(p.metrics) }))
+    .filter((x) => x.kept > 0)
+    .sort((a, b) => b.kept - a.kept);
+  if (byKept.length) {
+    const { p, kept } = byKept[0];
+    cards.push(fameCard("Most saved and shared", `
+      <h3>${esc(p.title)}</h3>
+      <div class="row" style="align-items:baseline;gap:8px">
+        <span class="ana-dot" style="background:${ANA_COLORS[p.platform] || "var(--muted)"}"></span>
+        <span>${esc(p.platform)}</span>
+        <span class="value">${kept.toLocaleString()} saves + shares</span>
+      </div>
+      <div class="muted">${num(p.metrics, "Saves").toLocaleString()} saves · ${num(p.metrics, "Shares").toLocaleString()} shares</div>`));
+  }
+
+  // Milestone: the first save ever recorded. Only claimed when
+  // exactly one stored post carries a Saves count, so the record
+  // itself says it was the first; otherwise the data cannot prove
+  // order and no milestone card is shown.
+  const withSaves = posts.filter((p) => num(p.metrics, "Saves") > 0);
+  if (withSaves.length === 1) {
+    const p = withSaves[0];
+    cards.push(fameCard("Milestone · First save", `
+      <h3>${esc(p.title)}</h3>
+      <div class="row" style="align-items:baseline;gap:8px">
+        <span class="ana-dot" style="background:${ANA_COLORS[p.platform] || "var(--muted)"}"></span>
+        <span>${esc(p.platform)}</span>
+        <span class="value">${num(p.metrics, "Saves").toLocaleString()} save</span>
+      </div>
+      <div class="muted">The first time somebody saved a CCC post to come back to.</div>`));
+  }
+
+  // Biggest single day, from the Day rows: overall and per platform.
+  const dayRows = [];
+  (numbers || []).forEach((n) => {
+    if (n.metric !== "Views") return;
+    const m = String(n.platform || "").match(/^Day · (\d{4}-\d{2}-\d{2}) · (.+)$/);
+    if (m && ANA_PLATFORMS.includes(m[2])) dayRows.push({ iso: m[1], platform: m[2], views: Number(n.value) || 0 });
+  });
+  if (dayRows.length) {
+    const dayTotals = {};
+    dayRows.forEach((r) => { dayTotals[r.iso] = (dayTotals[r.iso] || 0) + r.views; });
+    const bestDay = Object.entries(dayTotals).sort((a, b) => b[1] - a[1])[0];
+    const perPlatform = ANA_PLATFORMS
+      .map((p) => ({ p, best: dayRows.filter((r) => r.platform === p).sort((a, b) => b.views - a.views)[0] }))
+      .filter((x) => x.best);
+    cards.push(fameCard("Biggest day ever", `
+      <h3>${esc(fmtDayISO(bestDay[0]))}</h3>
+      <div class="value">${bestDay[1].toLocaleString()} views across every platform</div>
+      ${perPlatform.map((x) => `
+        <div class="row" style="align-items:baseline;gap:8px;margin-top:4px">
+          <span class="ana-dot" style="background:${ANA_COLORS[x.p]}"></span>
+          <span>${esc(x.p)}</span>
+          <span class="value">${x.best.views.toLocaleString()}</span>
+          <span class="muted">${esc(fmtDayISO(x.best.iso))}</span>
+        </div>`).join("")}`));
+  }
+
+  // Fan love: genuine comments from viewers. No invented "best
+  // comment ever" superlative — the wall shows the words themselves,
+  // worded comments first, newest first among those.
+  const fanLove = (comments || [])
+    .filter((c) => c.status !== "held" && c.status !== "ignored" && String(c.comment_text || "").trim())
+    .sort((a, b) => {
+      const words = (c) => String(c.comment_text).replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/).filter(Boolean).length;
+      return words(b) - words(a) || String(b.created_at).localeCompare(String(a.created_at));
+    })
+    .slice(0, 5);
+  if (fanLove.length) {
+    cards.push(fameCard("Fan love · Comments that landed", fanLove.map((c) => `
+      <div class="fame-comment">
+        <div>${esc(c.comment_text)}</div>
+        <div class="muted">${esc(c.commenter)} · ${esc(c.platform ? c.platform[0].toUpperCase() + c.platform.slice(1) : "")}${c.post_label ? ` · on ${esc(c.post_label)}` : ""}</div>
+      </div>`).join("")));
+  }
+
+  view().innerHTML = `
+    <h2 class="section-title">Wall of Fame</h2>
+    <p class="muted" style="margin-bottom:12px">The best of Cross Company Crew so far, from the real numbers. It grows as the records do.</p>
+    ${cards.length ? cards.join("") : `<div class="empty">Nothing on the wall yet. The first records land here as the numbers come in.</div>`}`;
+}
+
 // Community (reached from More, and the first entry in More): the
 // Community Manager's home in the app (David, Dec 2, 2026). Top:
 // today's counts, so the state of the whole area reads at a glance.
@@ -3103,6 +3337,10 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="updates">
       <span><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
+    <div class="alert-row" data-goto="fame">
+      <span><strong>Wall of Fame</strong><br><span class="muted">The best of CCC so far: top post, biggest day, fan love</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>

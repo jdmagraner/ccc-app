@@ -6,6 +6,12 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-brother-talk-photos", title: "Brother Talk: photos and GIFs in the chat", date: "Dec 6, 2026",
+    body: "Brother Talk has a little more life now: tap the camera button next to the message box to send a photo or a GIF, with a caption if you want one. Pictures show right inside the conversation, and tapping one opens it full size. Reactions still work on photo messages, double-tap as always." },
+  { id: "2026-12-06-wall-of-fame", title: "New in More: Wall of Fame", date: "Dec 6, 2026",
+    body: "More has a new page: Wall of Fame, the best of Cross Company Crew so far. It shows the most-viewed post ever, the post people saved and shared the most, the first save milestone, the biggest day ever (overall and per platform), and fan love: the comments that landed. Everything on it comes from the real stored numbers, and a category only appears when the record behind it exists." },
+  { id: "2026-12-06-home-graph-seven-days", title: "Home graphs: seven days now", date: "Dec 6, 2026",
+    body: "Each platform graph on Home showed the month so far, which meant six bars today. Now every graph shows the last 7 days, today and the six before it, so there are always seven bars: the weekly picture for TikTok, Instagram, Facebook, and YouTube, each on its own card in the sideways swipe, with the 7-day total on top." },
   { id: "2026-12-06-home-graph-no-best-day", title: "Home graphs: the best day line is gone", date: "Dec 6, 2026",
     body: "The sentence naming the best day so far under each Home graph is removed. It was taking up space. Each graph card now just says one bar per day for that platform, and to swipe sideways for the other platforms. The best day can get its own spot somewhere else later." },
   { id: "2026-12-06-home-graph-swipe", title: "Home graphs: one platform at a time, swipe between them", date: "Dec 6, 2026",

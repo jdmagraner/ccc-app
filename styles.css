@@ -697,6 +697,48 @@ button.ref {
 }
 div.quote { cursor: default; }
 .msg.flash { outline: 2px solid var(--accent); }
+/* Brother Talk photos and GIFs (Dec 6, 2026): inline in the bubble,
+   rounded, never wider than the bubble; tap opens the full-size
+   view. The attach button sits beside the message box. */
+.msg-img {
+  display: block;
+  max-width: 100%;
+  width: 240px;
+  border-radius: 12px;
+  margin: 6px 0;
+  cursor: pointer;
+}
+.msg-attach {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.15rem;
+  cursor: pointer;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+}
+#msg-file-status { margin: 4px 2px 0; }
+#msg-file-status:empty { display: none; }
+.img-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.img-lightbox.hidden { display: none; }
+.img-lightbox img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+/* Wall of Fame (Dec 6, 2026): fan comments stack inside their card. */
+.fame-comment { padding: 8px 0; border-top: 1px solid var(--border); }
+.fame-comment:first-of-type { border-top: none; }
 /* Decision cards: Yes / Nope / Edit up front, and a swipe-left tray
    behind the card with Archive (kept, restorable) and Delete (gone). */
 .dec-row {
