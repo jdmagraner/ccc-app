@@ -7,7 +7,7 @@
 
 const APP_UPDATES = [
   { id: "2026-12-06-weekly-plan-names", title: "Weekly Plan: rows say what the thing is", date: "Dec 6, 2026",
-    body: "On the Weekly Plan, a row with no song attached just said Slot, which told you nothing about what posted. Rows now name the thing itself: the song title when there is one, Story for a story, Winner cross-post for the 8 PM post, with the platforms and Story or Post right under it." },
+    body: "On the Weekly Plan, a row with no song attached just said Slot, which told you nothing about what posted. Rows now name the thing itself, everywhere in the app: the song title when there is one, and for stories what the story actually is: Verse of the Day with the verse itself when it is known (today: Psalm 118:24), Community check-in for the 1:30 PM story, Pointer to the winner for the 8:15 PM story. The 8 PM row names the winning song too: Winner cross-post, Home Is Her Name." },
   { id: "2026-12-06-crosspost-card-trim", title: "Winner cross-post cards: just what you need", date: "Dec 6, 2026",
     body: "The 8 PM winner cross-post card was carrying the same copy twice: the concept held the winner note, what the clip is, the full caption, and the first comment, and then Hook, Caption, Hashtags, and Pinned comment repeated it all underneath, which made the card way too long. Cross-post cards now show just the concept: why this one won, the clip, the caption, and the first comment. The YouTube and posting detail sections are gone from the card too. The copy itself is still saved on the card for posting, it just is not printed twice." },
   { id: "2026-12-06-calendar-full-week", title: "Calendar: summary view on top, full week in cards below", date: "Dec 6, 2026",

@@ -226,9 +226,18 @@ test("winner cross-post cards show the concept only, no repeated copy lines", "D
 });
 
 test("weekly plan rows name what the thing is, never the bare word Slot", "Dec 6: David read the Weekly Plan and asked why a posted story just said 'Slot'; the row title fell back to 'Slot' whenever a slot had no song attached, and the kind sat buried in the small gray line", () => {
-  includes(app, "<strong>${esc(slotTitle(s))}</strong>", "weekly plan rows no longer name the actual post or story");
+  includes(app, "<strong>${esc(slotTitle(s, c))}</strong>", "weekly plan rows no longer name the actual post or story");
   excludes(app, '<strong>${esc(s.songs?.title || "Slot")}</strong>', "the weekly plan row title still falls back to the bare word Slot");
   includes(app, "esc(slotKindLabel(s))", "weekly plan rows lost the plain Story / Post kind label");
+});
+
+test("story titles say what the story is, with the verse when known", "Dec 6: David corrected himself mid-call: 'Story' alone still told him nothing; the 8 AM row should read Verse of the Day with the verse itself (Psalm 118:24 today), the 1:30 PM row should say what that story is (community check-in), and the 8:15 PM row should say Pointer to the winner", () => {
+  includes(app, "function storyTitle(s, clip)", "story titling helper missing");
+  includes(app, "Verse of the Day — ${ref}", "the verse story no longer names its verse reference");
+  includes(app, "function verseRef(text)", "scripture reference extraction missing");
+  includes(app, '"Pointer to the winner"', "the 8:15 PM pointer story lost its plain name");
+  includes(app, '"Community check-in"', "the 1:30 PM community story lost its plain name");
+  includes(app, "function winnerSong(clip)", "cross-post titles no longer name the winning song");
 });
 
 test("concept pill stays in one piece and the label is short", "Dec 6: the 'Concept edited, needs approval' pill was squeezed beside the Concept title into a tall two-line green blob; David asked for the bubble fixed", () => {

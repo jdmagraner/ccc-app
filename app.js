@@ -1071,11 +1071,52 @@ function slotPlatforms(s) {
 function platformsLabel(s) { return slotPlatforms(s).join(" / "); }
 function isCrossPost(s) { return slotPlatforms(s).includes("YouTube"); }
 function slotKindLabel(s) { return s.slot_type === "story" ? "Story" : "Post"; }
-function slotTitle(s) {
+function slotTitle(s, clip) {
   if (s.songs?.title) return s.songs.title;
-  if (isCrossPost(s)) return "Winner cross-post";
-  if (s.slot_type === "story") return "Story";
+  if (isCrossPost(s)) {
+    const winner = winnerSong(clip);
+    return winner ? `Winner cross-post — ${winner}` : "Winner cross-post";
+  }
+  if (s.slot_type === "story") return storyTitle(s, clip);
   return "Slot";
+}
+// The winning song's name out of a cross-post concept ("THE WINNER"
+// section, first line: "Home Is Her Name, from ALL IN. ...").
+function winnerSong(clip) {
+  const idea = clip?._conceptIdea || "";
+  const m = idea.match(/THE WINNER\s*\n\s*([^,\n.]+)/i);
+  return m ? m[1].trim() : "";
+}
+// A scripture reference out of a story concept, e.g. "Psalm 118:24"
+// or "Lamentations 3:22-23", so the Verse of the Day can name itself.
+function verseRef(text) {
+  const books = "Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Samuel|Kings|Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|Corinthians|Galatians|Ephesians|Philippians|Colossians|Thessalonians|Timothy|Titus|Philemon|Hebrews|James|Peter|Jude|Revelation";
+  const m = String(text || "").match(new RegExp(`\\b(?:[123]\\s*)?(?:${books})\\s+\\d+:\\d+(?:\\s*[-–]\\s*\\d+)?`, "i"));
+  return m ? m[0].replace(/\s+/g, " ").trim() : "";
+}
+// What a story actually IS (David, Dec 6, 2026): the Weekly Plan
+// and the cards should say "Verse of the Day — Psalm 118:24",
+// "Community check-in", or "Pointer to the winner", never just
+// "Story". The standing story pattern names the slot by its time:
+// 8:00 AM verse, 1:30 PM community, 8:15 PM winner pointer; the
+// concept fills in the verse reference when it names one.
+function storyTitle(s, clip) {
+  const idea = clip?._conceptIdea || "";
+  const t = String(s.time_label || "");
+  if (/^8:00\s*AM/i.test(t) || /verse of the day/i.test(idea)) {
+    const ref = verseRef(idea);
+    return ref ? `Verse of the Day — ${ref}` : "Verse of the Day";
+  }
+  if (/^8:15\s*PM/i.test(t) || /pointer/i.test(idea)) return "Pointer to the winner";
+  if (/^1:30\s*PM/i.test(t)) {
+    if (/check-in/i.test(idea)) return "Community check-in";
+    if (/spotlight/i.test(idea)) {
+      const m = idea.match(/spotlight[^:\n]*[:—-]\s*([^\n]+)/i) || idea.match(/([A-Z][A-Za-z' ]+)\s+spotlight/i);
+      return m ? `Song spotlight — ${m[1].trim()}` : "Song spotlight";
+    }
+    return "Community story";
+  }
+  return "Story";
 }
 // Post/story counts for one day's slots, for the Calendar week strip.
 function dayCounts(daySlots) {
@@ -1100,7 +1141,7 @@ function stagePillHTML(clip, s) {
 function slotCard(s, clip) {
   slotsCache[s.id] = s;
   if (clip) clipsCache[clip.id] = clip;
-  const name = slotTitle(s);
+  const name = slotTitle(s, clip);
   return `
     <div class="card" id="card-slot-${s.id}"${clip ? ` data-card-anchor="card-clip-${clip.id}"` : ""}>
       <div class="row between">
@@ -2045,7 +2086,7 @@ function calEntry(s, clip) {
       <strong>${esc(slotKindLabel(s))} — ${esc(platformsLabel(s))}</strong>
       ${stagePillHTML(clip, s)}
     </span>
-    <span class="cal-entry-sub">${esc(s.time_label || "")} — ${esc(slotTitle(s))}${style ? ` — ${esc(style)}` : ""}</span>
+    <span class="cal-entry-sub">${esc(s.time_label || "")} — ${esc(slotTitle(s, clip))}${style ? ` — ${esc(style)}` : ""}</span>
   </div>`;
 }
 
@@ -2761,7 +2802,7 @@ async function renderPlan() {
           <div class="plan-row">
             <span class="plan-time">${esc(s.time_label || "")}</span>
             <span class="plan-main">
-              <strong>${esc(slotTitle(s))}</strong>
+              <strong>${esc(slotTitle(s, c))}</strong>
               <span class="muted">${s.songs?.album ? `${esc(s.songs.album)} · ` : ""}${esc(platformsLabel(s))} · ${esc(slotKindLabel(s))}</span>
             </span>
             ${cs && cs.actionable ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
