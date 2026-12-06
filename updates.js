@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-tasks-is-now-deck", title: "Tasks is now Deck", date: "Dec 6, 2026",
+    body: "The Tasks tab has a new name: Deck. Same tab, same today and tomorrow cards, same Clips, Outreach, and Priority buttons. Deck is just what is on deck for the day, and it is shorter." },
   { id: "2026-12-06-weekly-plan-names", title: "Weekly Plan: rows say what the thing is", date: "Dec 6, 2026",
     body: "On the Weekly Plan, a row with no song attached just said Slot, which told you nothing about what posted. Rows now name the thing itself, everywhere in the app: the song title when there is one, and for stories what the story actually is: Verse of the Day with the verse itself when it is known (today: Psalm 118:24), Community check-in for the 1:30 PM story, Pointer to the winner for the 8:15 PM story. The 8 PM row names the winning song too: Winner cross-post, Home Is Her Name." },
   { id: "2026-12-06-crosspost-card-trim", title: "Winner cross-post cards: just what you need", date: "Dec 6, 2026",

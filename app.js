@@ -1734,7 +1734,7 @@ function clipPriority(s, clip) {
 }
 
 async function renderClips() {
-  view().innerHTML = `<h2 class="section-title">Tasks</h2>
+  view().innerHTML = `<h2 class="section-title">Deck</h2>
     <div class="muted" style="margin-bottom:8px">${tasksMode === "priority"
       ? "Priority order: one column, the next clip that needs you is on top, by day and stage. Posted clips drop off this list. Work straight down."
       : tasksMode === "outreach"
@@ -2092,7 +2092,7 @@ function calEntry(s, clip) {
 
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">The summary view up top shows each day at a glance. Tap any line in it to jump to that post's full card below, right here on Calendar. Below the summary is the whole week in full cards, the same design as Tasks: swipe sideways through all seven days. Past weeks are in the same dropdown.</div>
+    <div class="muted" style="margin-bottom:8px">The summary view up top shows each day at a glance. Tap any line in it to jump to that post's full card below, right here on Calendar. Below the summary is the whole week in full cards, the same design as Deck: swipe sideways through all seven days. Past weeks are in the same dropdown.</div>
     <div id="cal-strip"></div>
     <h2 class="section-title">Full week</h2>
     <div id="cal-days" class="swipe"></div>`;
@@ -2785,7 +2785,7 @@ async function renderPlan() {
   const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
   view().innerHTML = `
     <h2 class="section-title">Weekly Plan</h2>
-    <p class="muted" style="margin-bottom:12px">${fmt(days[0])} to ${fmt(days[6])}. What is coming, day by day. Approvals happen on the daily cards in Tasks.</p>
+    <p class="muted" style="margin-bottom:12px">${fmt(days[0])} to ${fmt(days[6])}. What is coming, day by day. Approvals happen on the daily cards in Deck.</p>
     ${days.map((iso, i) => {
       const day = (slots || []).filter((s) => s.slot_date === iso);
       return `
