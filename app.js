@@ -1349,7 +1349,7 @@ async function clipCard(c) {
 // their day is the TikTok day + 1. That is the CCC rhythm and it
 // keeps Today vs Yesterday honest with the rows actually stored.
 const ANA_PLATFORMS = ["TikTok", "Instagram", "Facebook", "YouTube"];
-const ANA_COLORS = { TikTok: "#fe2c55", Instagram: "#e1306c", Facebook: "#1877f2", YouTube: "#ff3b30" };
+const ANA_COLORS = { TikTok: "#9d6bff", Instagram: "#f9a8d4", Facebook: "#1877f2", YouTube: "#ff3b30" };
 const WIN_FLOOR = 5;
 let analyticsFilter = "All";
 try { analyticsFilter = sessionStorage.getItem("ccc-analytics-filter") || "All"; } catch (e) {}
