@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-home-graph-no-best-day", title: "Home graphs: the best day line is gone", date: "Dec 6, 2026",
+    body: "The sentence naming the best day so far under each Home graph is removed. It was taking up space. Each graph card now just says one bar per day for that platform, and to swipe sideways for the other platforms. The best day can get its own spot somewhere else later." },
   { id: "2026-12-06-home-graph-swipe", title: "Home graphs: one platform at a time, swipe between them", date: "Dec 6, 2026",
     body: "The monthly graph on Home mixed all four platforms into one set of bars. Now each platform has its own graph card: TikTok, Instagram, Facebook, and YouTube, each in its own color, one bar per day of this month, with its own total and best day. Swipe sideways to move from one platform to the next. No tabs to tap, just swipe." },
   { id: "2026-12-06-home-month-graph", title: "Home: a monthly graph instead of numbers", date: "Dec 6, 2026",

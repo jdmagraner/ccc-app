@@ -1331,7 +1331,6 @@ async function renderHome() {
       days,
       total: days.reduce((s, x) => s + x.total, 0),
       max: Math.max(1, ...days.map((x) => x.total)),
-      best: days.reduce((a, b) => (b.total > (a?.total || 0) ? b : a), null),
     };
   });
   const homeMonthTotal = homeGraphs.reduce((s, g) => s + g.total, 0);
@@ -1352,7 +1351,7 @@ async function renderHome() {
                 <span class="home-bar-day">${x.day}</span>
               </div>`).join("")}
           </div>
-          <div class="muted" style="margin-top:6px">One bar per day, ${esc(g.platform)} only. Swipe sideways for the other platforms.${g.best && g.best.total > 0 ? ` Best day so far: ${esc(fmtDayISO(g.best.iso))} with ${g.best.total.toLocaleString()} views.` : ` No ${esc(g.platform)} views stored yet this month.`}</div>
+          <div class="muted" style="margin-top:6px">One bar per day, ${esc(g.platform)} only. Swipe sideways for the other platforms.</div>
         </div>`).join("")}
       </div>`
     : `<div class="empty">No daily views stored for this month yet. The graph appears here once Muse's analytics runs start writing them.</div>`;

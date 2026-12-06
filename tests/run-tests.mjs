@@ -270,7 +270,7 @@ test("home shows a monthly bar graph, not the platform number cards", "Dec 6: Da
   includes(app, 'id="home-chart"', "home chart container missing");
   includes(app, "home-bars", "monthly bar graph markup missing");
   includes(app, "homeMonthTotal", "monthly total computation missing");
-  includes(app, "Best day so far", "graph lost its best-day summary");
+  excludes(app, "Best day so far", "David asked for the best-day sentence off the Home graph cards; it was taking up space (Dec 6, v-11)");
   excludes(app, 'id="home-numbers"', "the old Home numbers section came back");
   const css = read("styles.css");
   includes(css, ".home-bar {", "home bar styling missing");
