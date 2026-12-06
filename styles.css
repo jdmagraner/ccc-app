@@ -776,6 +776,11 @@ div.quote { cursor: default; }
    read as one cramped block while the browser collapsed the
    newlines it was written with. */
 .copy-line.idea-line { white-space: pre-line; }
+/* Concept header (David, Dec 6, 2026): the state pill never wraps
+   into a tall green blob squeezed beside "Concept"; the label stays
+   on one line, and if it cannot fit it drops below the title whole. */
+.row.between.copy-head { flex-wrap: wrap; row-gap: 6px; }
+.copy-head .pill { white-space: nowrap; flex: 0 0 auto; }
 .copy-box input, .copy-box textarea { width: 100%; margin-top: 4px; }
 .pill-declined { background: #8c2b20; }
 /* Weekly Plan view (under More). */

@@ -1012,7 +1012,7 @@ function conceptState(c) {
   switch (c._conceptVerb) {
     case "concept_approve": return { label: "Concept approved", actionable: false, pill: "pill-approved" };
     case "concept_decline": return { label: "Concept declined", actionable: false, pill: "pill-declined" };
-    case "concept_edit": return { label: "Concept edited, needs approval", actionable: true, pill: "pill-ready" };
+    case "concept_edit": return { label: "Edited, needs approval", actionable: true, pill: "pill-ready" };
     default: return { label: "Concept review", actionable: true, pill: "pill-ready" };
   }
 }
@@ -1030,7 +1030,7 @@ function conceptSection(c, slot) {
   const parts = !isStory && c.caption ? splitCopy(c.caption) : null;
   return `
     <div class="copy-box">
-      <div class="row between"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
+      <div class="row between copy-head"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
       ${c._conceptIdea ? `<div class="copy-line idea-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
       ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
       ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}

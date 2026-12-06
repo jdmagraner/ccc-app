@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-concept-pill-and-space", title: "Concept bubble fixed, and copy gets room on every card", date: "Dec 6, 2026",
+    body: "The green state bubble next to Concept no longer squeezes into a tall two-line blob: the label is shorter (Edited, needs approval) and the bubble always stays in one piece, dropping to its own line if it ever needs the room. And the concept copy on every current card now carries the same breakdown as the 1:30 PM story: labeled sections with space between them (the repost cards read Repost, The Clip, Posting; Luz Da Casa reads Story Arc, Audio, Look, Posting; the verse story reads On-Screen Copy, Look, Sound, Posting). Same words as before, just room to read them." },
   { id: "2026-12-06-story-edit-notes", title: "Story cards: Edit is just your notes now", date: "Dec 6, 2026",
     body: "On a story card, tapping Edit on the concept now opens one simple field, Edit notes, and that is all. The hook, caption, hashtags, and pinned comment fields belong to posts, so they no longer show on stories, and notes you type can no longer land inside the story's concept by mistake. The 1:30 PM story card has been cleaned up to match the 8:00 AM one: concept text only. The concept text also keeps its line breaks now, so the sections sit with room between them instead of running together. Post cards keep their full set of fields, unchanged." },
   { id: "2026-12-05-calendar-day-columns", title: "Calendar: every day now lists its slots", date: "Dec 5, 2026",

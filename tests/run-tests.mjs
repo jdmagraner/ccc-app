@@ -214,5 +214,14 @@ test("story concept edit is notes-only; post fields stay on posts", "Dec 6: Davi
   includes(css, ".copy-line.idea-line { white-space: pre-line; }", "concept idea no longer keeps its line breaks, so sectioned concepts read cramped again");
 });
 
+test("concept pill stays in one piece and the label is short", "Dec 6: the 'Concept edited, needs approval' pill was squeezed beside the Concept title into a tall two-line green blob; David asked for the bubble fixed", () => {
+  includes(app, '"Edited, needs approval"', "the shortened edited label is gone");
+  excludes(app, "Concept edited, needs approval", "the long wrapping label came back");
+  includes(app, "row between copy-head", "concept header lost its wrapping row class");
+  const css = read("styles.css");
+  includes(css, ".row.between.copy-head { flex-wrap: wrap;", "concept header can no longer wrap the pill to its own line");
+  includes(css, ".copy-head .pill { white-space: nowrap;", "the concept pill can wrap internally again");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
