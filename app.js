@@ -1980,9 +1980,10 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Calendar (David, Dec 5, 2026, voice call + his sketch): a WEEK STRIP
-// on top and the detail below it. The strip's header is a week
-// DROPDOWN ("Dec 6 - Dec 13"): picking a week, past weeks included,
+// Calendar (David, Dec 5, 2026, voice call + his sketch; reshaped
+// Dec 6, 2026, voice call): the SUMMARY VIEW on top and the full
+// week below it. The summary's header is a week DROPDOWN
+// ("Dec 6 - Dec 13"): picking a week, past weeks included,
 // re-renders the whole view for that week from the stored slots and
 // clips (nothing is archived away, so past weeks show what really
 // posted). Each day is a wide column in a sideways swipe (the week
@@ -1990,10 +1991,17 @@ document.addEventListener("click", async (e) => {
 // date and its counts ("3 Posts · 2 Stories", every platform
 // counted), and under it the day lists EVERY planned slot as a
 // compact entry: kind and platforms with the stage pill, then time,
-// title, and style when known. Tapping a day selects it and its
-// full rows open below the strip. Under the day sits Clips for the
-// Week. The old History section is gone: the dropdown is the way
-// back to past weeks.
+// title, and style when known. BELOW the summary, the full seven
+// days of the selected week appear as full cards in the same design
+// as Tasks (slotCard), in the same kind of sideways swipe: where
+// Tasks only carries today and tomorrow, Calendar carries the
+// whole week. Tapping a summary ENTRY jumps straight to that slot's
+// full card in the week below, staying on the Calendar tab (David,
+// Dec 6, 2026); tapping a day head selects the day and scrolls the
+// week swipe to it. Posted days keep their cards here (this is the
+// archive David reuses old weeks from), with a Done mark in the
+// day head. The old single-line detail rows and the old week list
+// are gone.
 // ---------------------------------------------------------------------------
 let calendarWeekStart = null; // ISO Sunday of the selected week
 let calendarDay = null; // ISO of the selected day inside that week
@@ -2025,7 +2033,7 @@ function weekStartISO(iso) {
 function calEntry(s, clip) {
   const style = clipStyle(clip);
   return `
-  <div class="cal-entry" data-cal-day="${s.slot_date}">
+  <div class="cal-entry" data-cal-day="${s.slot_date}" data-cal-entry="${s.id}">
     <span class="cal-entry-top">
       <strong>${esc(slotKindLabel(s))} — ${esc(platformsLabel(s))}</strong>
       ${stagePillHTML(clip, s)}
@@ -2034,28 +2042,12 @@ function calEntry(s, clip) {
   </div>`;
 }
 
-// One compact calendar row: kind, platforms, time, title, style, stage.
-function calRow(s, clip, anchored) {
-  const style = clipStyle(clip);
-  return `
-  <div class="cal-row"${anchored ? ` id="card-slot-${s.id}"${clip ? ` data-card-anchor="card-clip-${clip.id}"` : ""}` : ""}>
-    <span class="cal-row-main">
-      <strong>${esc(slotKindLabel(s))} — ${esc(platformsLabel(s))}</strong>
-      <span class="muted">${esc(s.time_label || "")} — ${esc(slotTitle(s))}${style ? ` — ${esc(style)}` : ""}</span>
-    </span>
-    ${stagePillHTML(clip, s)}
-    ${talkButton("slot", s.id, slotTitle(s))}
-    ${anchored && clip && clip._signedUrl ? `<video class="cal-row-video" controls preload="none" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
-  </div>`;
-}
-
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">Pick a week up top, then swipe sideways through the days: each day lists every planned slot with its platform and stage. Tap a day and its full cards open below. Past weeks are in the same dropdown.</div>
+    <div class="muted" style="margin-bottom:8px">The summary view up top shows each day at a glance. Tap any line in it to jump to that post's full card below, right here on Calendar. Below the summary is the whole week in full cards, the same design as Tasks: swipe sideways through all seven days. Past weeks are in the same dropdown.</div>
     <div id="cal-strip"></div>
-    <div id="cal-detail"></div>
-    <h2 class="section-title">Clips for the Week</h2>
-    <div id="cal-week-clips"></div>`;
+    <h2 class="section-title">Full week</h2>
+    <div id="cal-days" class="swipe"></div>`;
 
   // Week options: Sunday-anchored weeks from the earliest week that
   // has slots through the latest week that has slots (the current
@@ -2117,23 +2109,35 @@ async function renderCalendar() {
       }).join("")}
     </div>`;
 
-  // Start the swipe on the selected day's column (the week does not
-  // have to fit on one screen; David swipes to see the rest of it).
+  // The full week below the summary (David, Dec 6, 2026): all seven
+  // days of the selected week as full Tasks-design cards in a
+  // sideways swipe, one day column per day. A day whose clips are
+  // all posted gets the Done mark in its head, like Tasks, but its
+  // cards stay: Calendar is the archive past weeks are reused from.
+  const todayISOValue = todayISO();
+  const tomorrowISOValue = addDaysToISO(todayISOValue, 1);
+  const labelIndex = (iso) => (iso === todayISOValue ? 0 : iso === tomorrowISOValue ? 1 : -1);
+  $("#cal-days").innerHTML = week.map((iso) => {
+    const day = (weekSlots || []).filter((s) => s.slot_date === iso);
+    const dayClips = day.map((s) => weekMap[s.id]).filter(Boolean);
+    const done = dayClips.length > 0 && dayClips.every((c) => c.status === "posted");
+    return `
+      <section class="day-col" data-cal-daycol="${iso}">
+        <h3 class="day-head">${esc(dayLabel(iso, labelIndex(iso)))}${done ? ` <span class="done-mark">&#10003; Done</span>` : ""}</h3>
+        ${day.length
+          ? day.map((s) => slotCard(s, weekMap[s.id])).join("")
+          : `<div class="empty">Nothing planned.</div>`}
+      </section>`;
+  }).join("");
+
+  // Start both swipes on the selected day's column (the week does
+  // not have to fit on one screen; David swipes to see the rest).
   const stripEl = $("#cal-strip-scroll");
   const selCol = stripEl && stripEl.querySelector(".cal-day-sel");
   if (stripEl && selCol) stripEl.scrollLeft = Math.max(0, selCol.offsetLeft - 6);
-
-  const daySlots = (weekSlots || []).filter((s) => s.slot_date === calendarDay);
-  $("#cal-detail").innerHTML = `
-    <h3 class="day-head" style="margin-top:14px">${esc(dayLabel(calendarDay, week.indexOf(calendarDay)))}</h3>
-    ${daySlots.length
-      ? daySlots.map((s) => calRow(s, weekMap[s.id], true)).join("")
-      : `<div class="empty">Nothing planned this day.</div>`}`;
-
-  const weekClips = (weekSlots || []).filter((s) => weekMap[s.id]);
-  $("#cal-week-clips").innerHTML = weekClips.length
-    ? weekClips.map((s) => calRow(s, weekMap[s.id], false)).join("")
-    : `<div class="empty">No clips on this week yet. They appear here as they are requested and built.</div>`;
+  const daysEl = $("#cal-days");
+  const selDayCol = daysEl && daysEl.querySelector(`[data-cal-daycol="${calendarDay}"]`);
+  if (daysEl && selDayCol) daysEl.scrollLeft = Math.max(0, selDayCol.offsetLeft - 6);
 
   const sel = $("#cal-week-select");
   if (sel) sel.addEventListener("change", () => {
@@ -2147,11 +2151,31 @@ async function renderCalendar() {
     lastCardTap = null;
     renderTab(currentTab);
   });
-  document.querySelectorAll("[data-cal-day]").forEach((b) =>
+  // Selecting a day (summary head tap, or a summary entry tap) does
+  // NOT re-render: the full week below already holds every day, so
+  // selection just moves the highlight and the swipes in place.
+  const selectDay = (iso) => {
+    calendarDay = iso;
+    try { sessionStorage.setItem("ccc-calendar-day", calendarDay); } catch (e) {}
+    document.querySelectorAll(".cal-day-col").forEach((col) => {
+      const head = col.querySelector("[data-cal-day]");
+      col.classList.toggle("cal-day-sel", !!head && head.dataset.calDay === iso);
+    });
+  };
+  document.querySelectorAll(".cal-day-head[data-cal-day]").forEach((b) =>
     b.addEventListener("click", () => {
-      calendarDay = b.dataset.calDay;
-      try { sessionStorage.setItem("ccc-calendar-day", calendarDay); } catch (e) {}
-      renderTab(currentTab);
+      selectDay(b.dataset.calDay);
+      const col = document.querySelector(`[data-cal-daycol="${b.dataset.calDay}"]`);
+      if (col) col.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+  // A summary entry tap (David, Dec 6, 2026): jump to that slot's
+  // full card in the week below and stay on the Calendar tab, never
+  // bounce over to Tasks. landOnCard repeats the scroll while the
+  // cards above settle, the same landing the Home alerts use.
+  document.querySelectorAll("[data-cal-entry]").forEach((en) =>
+    en.addEventListener("click", () => {
+      selectDay(en.dataset.calDay);
+      scrollToCardWhenReady(`card-slot-${en.dataset.calEntry}`);
     }));
 }
 

@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-calendar-full-week", title: "Calendar: summary view on top, full week in cards below", date: "Dec 6, 2026",
+    body: "The top of Calendar is now the summary view: the seven day cards showing what is on each day at a glance. Under it, the single-line lists are gone. The whole week now sits below the summary as full cards, the same design as Tasks, in the same sideways swipe, all seven days of whichever week is picked up top (Tasks still only carries today and tomorrow). Tap any line in the summary, like a 7:30 AM TikTok post or an Instagram story, and it takes you straight to that post's full card right here on Calendar. Posted days keep their cards on Calendar, so old weeks stay reusable." },
   { id: "2026-12-06-concept-pill-and-space", title: "Concept bubble fixed, and copy gets room on every card", date: "Dec 6, 2026",
     body: "The green state bubble next to Concept no longer squeezes into a tall two-line blob: the label is shorter (Edited, needs approval) and the bubble always stays in one piece, dropping to its own line if it ever needs the room. And the concept copy on every current card now carries the same breakdown as the 1:30 PM story: labeled sections with space between them (the repost cards read Repost, The Clip, Posting; Luz Da Casa reads Story Arc, Audio, Look, Posting; the verse story reads On-Screen Copy, Look, Sound, Posting). Same words as before, just room to read them." },
   { id: "2026-12-06-story-edit-notes", title: "Story cards: Edit is just your notes now", date: "Dec 6, 2026",

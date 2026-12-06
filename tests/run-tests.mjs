@@ -140,16 +140,22 @@ test("calendar week view lists every planned slot inside each day column", "Dec 
   includes(css, ".cal-strip {\n  display: flex;", "week strip is no longer a sideways swipe");
   includes(css, "overflow-x: auto", "week strip no longer scrolls sideways");
   includes(css, ".cal-day-col", "wide day column style missing");
-  includes(app, 'id="cal-detail"', "selected-day detail section missing below the strip");
-  includes(app, "Clips for the Week", "Clips for the Week section missing");
-  excludes(app, 'id="cal-week" class="swipe"', "the old swipe-of-full-cards calendar came back");
 });
 
-test("calendar day detail rows show platform and stage", "Dec 5: David wants every item's platform named and its stage visible in the Calendar detail, not just TikTok", () => {
-  includes(app, "function calRow(s, clip, anchored)", "compact calendar row renderer missing");
-  includes(app, "platformsLabel(s)", "calendar rows no longer name the platforms");
-  includes(app, "stagePillHTML(clip, s)", "calendar rows no longer show the stage pill");
-  includes(app, 'id="card-slot-${s.id}"', "detail rows lost the slot-card anchor the deep links land on");
+test("calendar full week below the summary uses Tasks cards in a seven-day swipe", "Dec 6: David named the top strip the summary view and asked for the single-line rows under it to go: the full seven days of the selected week now render as full Tasks-design cards (slotCard) in the same sideways swipe, since Tasks only carries two days", () => {
+  includes(app, 'id="cal-days" class="swipe"', "full-week swipe container missing below the summary");
+  includes(app, "week.map((iso) => {", "full week no longer renders all seven days");
+  includes(app, "day.map((s) => slotCard(s, weekMap[s.id]))", "full week no longer uses the Tasks card design");
+  includes(app, 'data-cal-daycol="${iso}"', "full-week day columns lost their day marker");
+  excludes(app, 'id="cal-detail"', "the old single-line selected-day detail came back");
+  excludes(app, "Clips for the Week", "the old single-line Clips for the Week list came back");
+  excludes(app, "function calRow(", "the compact single-line calendar row renderer came back");
+});
+
+test("tapping a summary entry lands on that slot's full card, staying on Calendar", "Dec 6: every line in the summary view (Post TikTok 7:30 AM, Story Instagram, and the rest) must take David to the right post's full card on the Calendar tab, not bounce him to Tasks", () => {
+  includes(app, 'data-cal-entry="${s.id}"', "summary entries no longer carry their slot id");
+  includes(app, "scrollToCardWhenReady(`card-slot-${en.dataset.calEntry}`)", "summary entry tap no longer lands on the slot's card");
+  includes(app, 'id="card-slot-${s.id}"', "full cards lost the slot-card anchor the summary taps and deep links land on");
 });
 
 test("platforms helper covers TikTok post, story, and 8 PM cross-post", "Dec 5: stories go to Instagram/Facebook and the 8 PM winner cross-post to Instagram/Facebook/YouTube; a story row mislabeled TikTok in old data must still read Instagram/Facebook", () => {
