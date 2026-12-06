@@ -84,5 +84,45 @@ test("Tasks modes are clips / outreach / priority", "Dec 4 (v-20): David's final
   includes(app, 'id="mode-outreach"', "Outreach button missing");
 });
 
+test("errors report themselves to app_errors", "Dec 5: a failure on Matthew's phone was invisible unless he reported it; the app now phones home", () => {
+  includes(app, 'supa.from("app_errors").insert', "error reporting insert is gone");
+  includes(app, 'reportError("render:" + tab, err)', "failed page renders no longer report");
+  includes(app, 'addEventListener("unhandledrejection"', "unhandled rejection handler is gone");
+});
+
+test("no query embeds avatar_data on rows", "Dec 5 efficiency fix: avatar_data can be a megabyte-plus data URL; embedding it on every action/message row refetched it on every render", () => {
+  excludes(app, "profiles(display_name, avatar_data)", "an avatar_data embed came back");
+  includes(app, "async function allProfiles()", "the once-per-session profiles cache is gone");
+});
+
+test("signed URLs are batched in clipsBySlot", "Dec 5 efficiency fix: two storage calls per clip per render became one batched call", () => {
+  includes(app, "createSignedUrls(paths, 3600)", "batched signed-URL call is gone");
+});
+
+test("updates.js loads before app.js", "Dec 5 split: app.js reads the APP_UPDATES global, so the updates script tag must come first in index.html", () => {
+  const ui = index.indexOf("updates.js?v=");
+  const ai = index.indexOf("app.js?v=");
+  assert(ui !== -1 && ai !== -1 && ui < ai, "updates.js script tag missing or after app.js");
+  includes(read("updates.js"), "const APP_UPDATES = [", "updates.js no longer defines APP_UPDATES");
+});
+
+test("Tasks buttons have simple names and pending badges", "Dec 5: David asked for just Clips / Outreach / Priority, with a phone-style number bubble for pending counts; the old 'Outreach · N open' text inside the button is gone", () => {
+  includes(app, 'id="mode-priority">Priority</button>', "Priority button label is not the simple name");
+  includes(app, 'id="badge-clips"', "Clips badge missing");
+  includes(app, 'id="badge-outreach"', "Outreach badge missing");
+  includes(app, 'id="badge-priority"', "Priority badge missing");
+  includes(app, 'setBadge("#badge-outreach", openCount)', "Outreach badge is not fed by the open count");
+  excludes(app, "Outreach · ${openCount} open", "the in-button open-count text came back");
+});
+
+test("tablet view widens the app, phone view untouched", "Dec 5: on David's iPad the app sat in a narrow 640px phone column mid-screen with the day cards squeezed; the fix is CSS-only, above the 760px line, and the phone rules must not move", () => {
+  const css = read("styles.css");
+  includes(css, "flex: 0 0 86%", "phone day-column width changed");
+  includes(css, "max-width: 640px", "phone content width changed");
+  includes(css, "@media (min-width: 760px)", "tablet breakpoint missing");
+  includes(css, "main { max-width: 1080px", "tablet content width missing");
+  includes(css, ".swipe .day-col { flex: 0 0 calc(50% - 8px); }", "tablet two-day swipe missing");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

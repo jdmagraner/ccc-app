@@ -188,6 +188,27 @@ main {
   main { max-width: 680px; }
 }
 
+/* Tablet / iPad view (David, Dec 5, 2026): on the phone the app is a
+   single 640px column and he loves it exactly as is, so nothing below
+   the 760px line changes. On a tablet that same narrow column floated
+   in the middle of a wide screen with the studio photo showing on
+   both sides and the day cards squeezed. So on wide screens the app
+   stretches out: the content column goes wide, and the sideways day
+   swipe (Tasks Clips view and the Calendar week) shows TWO days side
+   by side instead of one narrow day plus a peek of the next. Stacked
+   single-column lists (Tasks Priority) keep the phone reading width,
+   centered, and chat bubbles keep a phone-like width. */
+@media (min-width: 760px) {
+  main { max-width: 1080px; padding: 20px 24px 110px; }
+  .swipe { gap: 16px; }
+  .swipe .day-col { flex: 0 0 calc(50% - 8px); }
+  #clip-days:not(.swipe) { max-width: 680px; margin: 0 auto; }
+  .msg { max-width: min(82%, 560px); }
+}
+@media (min-width: 1280px) {
+  main { max-width: 1180px; }
+}
+
 .dock {
   position: fixed;
   left: 0; right: 0; bottom: 0;

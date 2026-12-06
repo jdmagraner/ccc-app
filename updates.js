@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-05-tablet-view", title: "Tablet view: the app fills the iPad screen", date: "Dec 5, 2026",
+    body: "On a tablet the app no longer sits in a narrow phone-sized column in the middle of the screen. It stretches out to use the width, and the sideways day views in Tasks and Calendar now show two days side by side instead of one squeezed day. The phone view is untouched, exactly as it was." },
   { id: "2026-12-05-tasks-badges", title: "Tasks buttons: simpler names, with pending counts", date: "Dec 5, 2026",
     body: "The three Tasks buttons are now just Clips, Outreach, and Priority. Each one carries a little number bubble on its corner, like the badge on a phone app, showing how much is pending there: clips not yet posted, outreach still open, and in Priority the clips waiting on you next. When a count hits zero, its bubble disappears." },
   { id: "2026-12-05-faster-and-error-watch", title: "Faster loading, and the app reports its own snags", date: "Dec 5, 2026",
