@@ -857,6 +857,68 @@ div.quote { cursor: default; }
 .cal-row-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .cal-row-main .muted { font-size: 0.78rem; }
 .cal-row-video { flex: 0 0 100%; width: 100%; border-radius: 10px; }
+
+/* Analytics platform view (David, Dec 5, 2026, Phase 2): filter
+   chips, bar charts, today-vs-yesterday posts, winner tracker,
+   leaderboard, face-off. New classes only. */
+.ana-filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ana-chip {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ana-chip-on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.ana-dot {
+  display: inline-block;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+.ana-bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.ana-bar-label { min-width: 74px; font-size: 0.82rem; color: var(--muted); }
+.ana-bar-track {
+  flex: 1; height: 12px;
+  background: var(--surface2, rgba(127, 127, 127, 0.18));
+  border-radius: 999px; overflow: hidden;
+}
+.ana-bar-fill { display: block; height: 100%; border-radius: 999px; }
+.ana-bar-value { font-variant-numeric: tabular-nums; font-size: 0.85rem; min-width: 44px; text-align: right; }
+.ana-day-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.ana-day-label { min-width: 86px; font-size: 0.82rem; color: var(--muted); }
+.ana-day-bars { flex: 1; display: flex; height: 16px; border-radius: 6px; overflow: hidden; background: var(--surface2, rgba(127, 127, 127, 0.12)); }
+.ana-day-seg { display: block; height: 100%; }
+.ana-day-total { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 40px; text-align: right; }
+.ana-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 0.82rem; color: var(--muted); }
+.ana-post { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.ana-post:last-child { border-bottom: none; }
+.ana-post-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
+.ana-winner {
+  background: var(--accent); color: var(--on-accent, #fff);
+  font-size: 0.7rem; font-weight: 700;
+  padding: 2px 8px; border-radius: 999px;
+}
+.ana-chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ana-chip-metric {
+  font-size: 0.75rem; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px;
+}
+.ana-chip-metric strong { color: var(--text); }
+.ana-track-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.ana-track-row:last-child { border-bottom: none; }
+.ana-track-day { min-width: 86px; font-size: 0.82rem; color: var(--muted); }
+.ana-track-title { flex: 1; min-width: 0; }
+.ana-floor { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.ana-floor-yes { background: #1d7a3a; color: #fff; }
+.ana-floor-no { border: 1px solid var(--border); color: var(--muted); }
+.ana-leader-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.ana-leader-row:last-child { border-bottom: none; }
+.ana-leader-rank { font-weight: 800; font-size: 1.05rem; min-width: 22px; text-align: center; color: var(--accent); }
+.ana-leader-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .talk-btn svg {
   width: 16px;
   height: 16px;

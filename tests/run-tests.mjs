@@ -162,5 +162,30 @@ test("week dropdown reaches every stored week, no cutoff", "Dec 5: the week head
   excludes(app, 'id="cal-history"', "the old History section came back; the dropdown replaces it");
 });
 
+test("analytics platform filter chips filter the whole view", "Dec 5 Phase 2: David wants to filter Analytics by platform (All / TikTok / Instagram / Facebook / YouTube) and have everything below follow the filter", () => {
+  includes(app, "window.__anaFilter", "analytics filter handler missing");
+  includes(app, '["All", ...ANA_PLATFORMS]', "filter chips are not All + the four platforms");
+  includes(app, "const inFilter = (p) => filter === \"All\" || p === filter;", "filter predicate missing");
+  includes(app, "shownPosts", "per-post sections no longer run through the filter");
+  includes(app, "ccc-analytics-filter", "filter choice no longer survives re-renders");
+});
+
+test("analytics today vs yesterday compares each day's posts with a winner", "Dec 5 Phase 2: David wants yesterday's videos compared with today's, per post, with the day's winner marked and the win floor called out", () => {
+  includes(app, "Today vs yesterday", "today vs yesterday section missing");
+  includes(app, "daySection(\"Today\", today)", "today section not built from stored posts");
+  includes(app, "daySection(\"Yesterday\", yesterday)", "yesterday section not built from stored posts");
+  includes(app, "anaPrimary", "winner ranking (saves + shares) helper missing");
+  includes(app, "WIN_FLOOR = 5", "win floor of 5 missing from analytics");
+  includes(app, "ana-winner", "winner badge missing on the day's best post");
+});
+
+test("analytics extras: winner tracker, top songs, cross-post face-off", "Dec 5 Phase 2: Muse's additions David approved — daily winner + floor tracker, top songs leaderboard, and the IG/FB/YT face-off for each 8 PM winner", () => {
+  includes(app, "Daily winners", "winner + win floor tracker missing");
+  includes(app, "Top songs", "top songs leaderboard missing");
+  includes(app, "Cross-post face-off", "cross-post face-off missing");
+  includes(app, "Travels best on", "face-off does not name the winning platform");
+  includes(app, "Day · ", "daily-series feed convention for the analytics runs missing");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

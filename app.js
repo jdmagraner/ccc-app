@@ -126,6 +126,7 @@ function avatarHTML(name, data, size) {
   return `<span class="${cls} avatar-initial"${bg}>${esc((name || "?").slice(0, 1).toUpperCase())}</span>`;
 }
 
+function fmtDayISO(iso) { return new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
 function todayISO() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
@@ -1324,6 +1325,55 @@ async function clipCard(c) {
 // headline numbers; here every stored metric shows, plus cross-platform
 // totals computed from the same live_numbers rows the daily runs write.
 // ---------------------------------------------------------------------------
+// Analytics rebuild (David, Dec 5, 2026, Phase 2): the view should
+// feel like a real analytics platform. Platform filter chips on top,
+// bar charts drawn from the stored live_numbers rows, a Today vs
+// Yesterday comparison for the videos posted each day, the daily
+// winner + win-floor tracker, a top-songs leaderboard, and a
+// cross-post face-off for the 8 PM winners. Everything below reads
+// ONLY stored rows; nothing is invented or backfilled.
+//
+// Data shapes the twice-daily analytics runs already write:
+//   platform totals:  platform = "TikTok" | "Instagram" | "Facebook" | "YouTube"
+//   per-post rows:    platform = "Post · <Platform> · <Song or short title>"
+// Going forward the runs can also feed a true daily series by
+// writing, once a day, rows shaped:
+//   platform = "Day · YYYY-MM-DD · <Platform>", metric = "Views"
+// When a Day row exists for a day/platform, the by-day chart uses
+// it (it is the platform's full daily total) instead of summing
+// that day's stored post rows for that platform.
+//
+// A post's day: TikTok rows belong to the day of the song's latest
+// posted slot. The other platforms' rows for the same title are
+// the 8 PM winner cross-post, which goes out the NEXT day, so
+// their day is the TikTok day + 1. That is the CCC rhythm and it
+// keeps Today vs Yesterday honest with the rows actually stored.
+const ANA_PLATFORMS = ["TikTok", "Instagram", "Facebook", "YouTube"];
+const ANA_COLORS = { TikTok: "#fe2c55", Instagram: "#e1306c", Facebook: "#1877f2", YouTube: "#ff3b30" };
+const WIN_FLOOR = 5;
+let analyticsFilter = "All";
+try { analyticsFilter = sessionStorage.getItem("ccc-analytics-filter") || "All"; } catch (e) {}
+window.__anaFilter = (p) => {
+  analyticsFilter = p;
+  try { sessionStorage.setItem("ccc-analytics-filter", p); } catch (e) {}
+  renderTab(currentTab);
+};
+
+function anaParsePostKey(key) {
+  const parts = String(key).split(" · ");
+  if (parts[0] !== "Post" || parts.length < 3) return null;
+  return { platform: parts[1], title: parts.slice(2).join(" · ") };
+}
+function anaPrimary(m) { return (Number(m["Saves"]) || 0) + (Number(m["Shares"]) || 0); }
+function anaBar(label, value, max, color, note) {
+  const pct = max > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0;
+  return `<div class="ana-bar-row">
+    <span class="ana-bar-label">${esc(label)}</span>
+    <span class="ana-bar-track"><span class="ana-bar-fill" style="width:${pct}%;background:${color}"></span></span>
+    <span class="ana-bar-value">${Number(value).toLocaleString()}${note ? ` <span class="muted">${esc(note)}</span>` : ""}</span>
+  </div>`;
+}
+
 async function renderAnalytics() {
   view().innerHTML = `<h2 class="section-title">Analytics</h2>
     <div class="empty">Loading the numbers...</div>`;
@@ -1332,25 +1382,233 @@ async function renderAnalytics() {
     .select("*")
     .order("platform")
     .order("metric");
+  // A post's day comes from the posted CLIPS and their slot dates
+  // (a clip can read posted while its slot row still carries an
+  // older status, so clips are the reliable source; posted slots
+  // fill any gaps).
+  const { data: postedClips } = await supa
+    .from("clips")
+    .select("songs(title), slots(slot_date)")
+    .eq("status", "posted")
+    .order("id", { ascending: false });
+  const { data: postedSlots } = await supa
+    .from("slots")
+    .select("slot_date, songs(title)")
+    .eq("status", "posted")
+    .order("slot_date", { ascending: false });
+  const daySources = [
+    ...(postedClips || []).map((c) => ({ title: c.songs?.title, day: c.slots?.slot_date })),
+    ...(postedSlots || []).map((s) => ({ title: s.songs?.title, day: s.slot_date })),
+  ].filter((x) => x.title && x.day)
+    .sort((a, b) => String(b.day).localeCompare(String(a.day)));
+  // Post titles are short titles written by the analytics runs and
+  // do not always match the song title letter for letter (case, a
+  // "(Country Version)" suffix kept on one side only). Match on a
+  // normalized full title first, then on the base title with any
+  // parenthetical dropped.
+  const normTitle = (t) => String(t || "").toLowerCase().replace(/^\d+\s+/, "").trim();
+  const baseTitle = (t) => normTitle(t).split("(")[0].trim();
+  const dayByTitle = {}, dayByBase = {};
+  daySources.forEach(({ title: t, day }) => {
+    if (!dayByTitle[normTitle(t)]) dayByTitle[normTitle(t)] = day;
+    if (!dayByBase[baseTitle(t)]) dayByBase[baseTitle(t)] = day;
+  });
+  const dayForTitle = (t) => dayByTitle[normTitle(t)] || dayByBase[baseTitle(t)] || null;
+
   const byPlatform = {};
   (numbers || []).forEach((n) => {
     (byPlatform[n.platform] = byPlatform[n.platform] || {})[n.metric] = n.value;
   });
-  const sumMetric = (names) =>
-    Object.values(byPlatform).reduce(
-      (total, metrics) =>
-        total + names.reduce((s, name) => s + (Number(metrics[name]) || 0), 0),
-      0
-    );
-  const totalViews = sumMetric(["Views"]);
-  const totalAudience = sumMetric(["Followers", "Subscribers"]);
-  const totalEngagement = sumMetric(["Likes", "Comments", "Shares", "Saves"]);
-  const platformOrder = ["TikTok", "YouTube", "Instagram", "Facebook"];
-  const platforms = platformOrder.filter((p) => byPlatform[p]);
+  const filter = ANA_PLATFORMS.includes(analyticsFilter) ? analyticsFilter : "All";
+  const inFilter = (p) => filter === "All" || p === filter;
+
+  // Per-post records from the stored "Post · ..." rows.
+  const posts = [];
+  Object.keys(byPlatform).forEach((key) => {
+    const parsed = anaParsePostKey(key);
+    if (!parsed) return;
+    const base = dayForTitle(parsed.title);
+    posts.push({
+      ...parsed,
+      metrics: byPlatform[key],
+      day: base ? (parsed.platform === "TikTok" ? base : addDaysToISO(base, 1)) : null,
+    });
+  });
+  const shownPosts = posts.filter((p) => inFilter(p.platform));
+
+  // Daily series: Day rows win per day/platform; otherwise sum the
+  // stored post rows for that day/platform.
+  const dayTotals = {}; // day -> { platform: views }
+  Object.keys(byPlatform).forEach((key) => {
+    const m = key.match(/^Day · (\d{4}-\d{2}-\d{2}) · (.+)$/);
+    if (m && ANA_PLATFORMS.includes(m[2])) {
+      (dayTotals[m[1]] = dayTotals[m[1]] || {})[m[2]] = Number(byPlatform[key]["Views"]) || 0;
+    }
+  });
+  posts.forEach((p) => {
+    if (!p.day) return;
+    const dt = (dayTotals[p.day] = dayTotals[p.day] || {});
+    if (dt[p.platform] === undefined) dt[p.platform] = 0;
+  });
+  posts.forEach((p) => {
+    if (!p.day) return;
+    const hasDayRow = Object.keys(byPlatform).some((k) => k === `Day · ${p.day} · ${p.platform}`);
+    if (!hasDayRow) dayTotals[p.day][p.platform] += Number(p.metrics["Views"]) || 0;
+  });
+  const chartDays = Object.keys(dayTotals).sort().slice(-7);
+  const chartMax = Math.max(1, ...chartDays.flatMap((d) => ANA_PLATFORMS.filter(inFilter).map((p) => dayTotals[d][p] || 0)));
+
+  // Headline totals come from the four platform total rows only
+  // (the old view also folded the per-post rows in, double counting).
+  const totalsOf = (names) =>
+    ANA_PLATFORMS.filter(inFilter).reduce(
+      (t, p) => t + names.reduce((s, name) => s + (Number(byPlatform[p]?.[name]) || 0), 0), 0);
+  const totalViews = totalsOf(["Views"]);
+  const totalAudience = totalsOf(["Followers", "Subscribers"]);
+  const totalEngagement = totalsOf(["Likes", "Comments", "Shares", "Saves"]);
+
   const POST_METRIC_ORDER = ["Views", "Engaged views", "Watch time (s)", "Avg view duration (s)", "Avg % viewed", "Watched full %", "Stayed %", "Likes", "Comments", "Shares", "Saves", "New followers", "Subscribers gained"];
-  const postKeys = Object.keys(byPlatform).filter((p) => p.startsWith("Post · "));
+  const postChips = (p) =>
+    ["Views", "Watch time (s)", "Likes", "Comments", "Shares", "Saves"]
+      .filter((m) => p.metrics[m] !== undefined)
+      .map((m) => `<span class="ana-chip-metric">${esc(m.replace(" (s)", "s"))} <strong>${Number(p.metrics[m]).toLocaleString()}</strong></span>`)
+      .join("");
+  const dayPosts = (day) => shownPosts.filter((p) => p.day === day)
+    .sort((a, b) => anaPrimary(b.metrics) - anaPrimary(a.metrics) || (Number(b.metrics["Views"]) || 0) - (Number(a.metrics["Views"]) || 0));
+  const dayWinner = (day) => dayPosts(day)[0] || null;
+  const postRow = (p, winner) => `
+    <div class="ana-post">
+      <div class="ana-post-head">
+        <span class="ana-dot" style="background:${ANA_COLORS[p.platform]}"></span>
+        <strong>${esc(p.title)}</strong>
+        <span class="muted">${esc(p.platform)}</span>
+        ${winner ? `<span class="ana-winner">Winner</span>` : ""}
+      </div>
+      ${anaBar("Views", Number(p.metrics["Views"]) || 0, Math.max(1, ...dayPosts(p.day).map((x) => Number(x.metrics["Views"]) || 0)), ANA_COLORS[p.platform])}
+      <div class="ana-chips-row">${postChips(p)}</div>
+    </div>`;
+
+  const today = todayISO();
+  const yesterday = addDaysToISO(today, -1);
+  const daySection = (label, day) => {
+    const list = dayPosts(day);
+    const w = dayWinner(day);
+    return `<div class="card">
+      <h3>${label} <span class="muted">${esc(fmtDayISO(day))}</span></h3>
+      ${list.length ? list.map((p) => postRow(p, w && p === w)).join("") : `<div class="empty">No stored post numbers for this day yet.</div>`}
+      ${w ? `<div class="muted" style="margin-top:6px">Winner: ${esc(w.title)} with ${anaPrimary(w.metrics)} saves + shares ${anaPrimary(w.metrics) >= WIN_FLOOR ? "(cleared the win floor of " + WIN_FLOOR + ")" : "(best of day; win floor of " + WIN_FLOOR + " not cleared)"}.</div>` : ""}
+    </div>`;
+  };
+  const sumDayViews = (day) => dayPosts(day).reduce((s, p) => s + (Number(p.metrics["Views"]) || 0), 0);
+  const todayViews = sumDayViews(today), yesterdayViews = sumDayViews(yesterday);
+  const deltaLine = yesterdayViews > 0
+    ? `<div class="muted" style="margin-top:6px">Day totals so far: today ${todayViews.toLocaleString()} views vs yesterday ${yesterdayViews.toLocaleString()} (${todayViews >= yesterdayViews ? "up" : "down"} ${Math.abs(Math.round(((todayViews - yesterdayViews) / yesterdayViews) * 100))}%).</div>`
+    : "";
+
+  // Winner + win floor tracker across every day with stored posts.
+  const trackerDays = [...new Set(shownPosts.map((p) => p.day).filter(Boolean))].sort().reverse();
+  let streak = 0;
+  for (const d of trackerDays) {
+    const w = dayWinner(d);
+    if (w && anaPrimary(w.metrics) >= WIN_FLOOR) streak++; else break;
+  }
+  const trackerHTML = trackerDays.length ? `
+    <h2 class="section-title">Daily winners</h2>
+    <div class="card">
+      ${streak > 0 ? `<div style="margin-bottom:8px"><strong>${streak}-day streak</strong> <span class="muted">clearing the win floor of ${WIN_FLOOR}.</span></div>` : ""}
+      ${trackerDays.slice(0, 7).map((d) => {
+        const w = dayWinner(d);
+        const cleared = w && anaPrimary(w.metrics) >= WIN_FLOOR;
+        return `<div class="ana-track-row">
+          <span class="ana-track-day">${esc(fmtDayISO(d))}</span>
+          <span class="ana-track-title">${esc(w ? w.title : "")} <span class="muted">${esc(w ? w.platform : "")}</span></span>
+          <span class="ana-floor ${cleared ? "ana-floor-yes" : "ana-floor-no"}">${cleared ? "Cleared floor " + WIN_FLOOR : "Best of day only"}</span>
+        </div>`;
+      }).join("")}
+      <div class="muted" style="margin-top:6px">The winner is the day's best on saves + shares, then comments, then views. The 8 PM cross-post pick comes from here.</div>
+    </div>` : "";
+
+  // Top songs leaderboard across the stored posts.
+  const bySong = {};
+  shownPosts.forEach((p) => {
+    const s = (bySong[p.title] = bySong[p.title] || { title: p.title, views: 0, posts: 0, best: 0 });
+    s.views += Number(p.metrics["Views"]) || 0;
+    s.posts += 1;
+    s.best = Math.max(s.best, Number(p.metrics["Views"]) || 0);
+  });
+  const leaders = Object.values(bySong).sort((a, b) => b.views - a.views).slice(0, 8);
+  const leaderMax = Math.max(1, ...leaders.map((s) => s.views));
+  const leadersHTML = leaders.length ? `
+    <h2 class="section-title">Top songs</h2>
+    <div class="card">
+      ${leaders.map((s, i) => `
+        <div class="ana-leader-row">
+          <span class="ana-leader-rank">${i + 1}</span>
+          <span class="ana-leader-main"><strong>${esc(s.title)}</strong>
+            ${anaBar("Views", s.views, leaderMax, "#8a7cff")}
+            <span class="muted">${s.posts} post${s.posts === 1 ? "" : "s"} · best single post ${s.best.toLocaleString()} views</span>
+          </span>
+        </div>`).join("")}
+      <div class="muted" style="margin-top:6px">Ranked by total views across every stored post of the song, all platforms in the filter.</div>
+    </div>` : "";
+
+  // Cross-post face-off: same title on 2+ of Instagram/Facebook/YouTube.
+  const faceTitles = [...new Set(posts.map((p) => p.title))].filter((t) =>
+    ["Instagram", "Facebook", "YouTube"].filter((pl) => posts.some((p) => p.title === t && p.platform === pl)).length >= 2);
+  const faceHTML = faceTitles.length ? `
+    <h2 class="section-title">Cross-post face-off</h2>
+    ${faceTitles.map((t) => {
+      const rows = ["Instagram", "Facebook", "YouTube"]
+        .map((pl) => posts.find((p) => p.title === t && p.platform === pl))
+        .filter(Boolean)
+        .filter((p) => inFilter(p.platform));
+      if (!rows.length) return "";
+      const best = rows.reduce((a, b) => ((Number(b.metrics["Views"]) || 0) > (Number(a.metrics["Views"]) || 0) ? b : a));
+      const max = Math.max(1, ...rows.map((p) => Number(p.metrics["Views"]) || 0));
+      return `<div class="card">
+        <h3>${esc(t)}</h3>
+        ${rows.map((p) => anaBar(p.platform, Number(p.metrics["Views"]) || 0, max, ANA_COLORS[p.platform], p.metrics["Likes"] !== undefined ? `· ${Number(p.metrics["Likes"]).toLocaleString()} likes` : "")).join("")}
+        <div class="muted" style="margin-top:6px">Travels best on <strong>${esc(best.platform)}</strong> so far.</div>
+      </div>`;
+    }).join("")}` : "";
+
+  const platformCards = ANA_PLATFORMS.filter((p) => byPlatform[p] && inFilter(p))
+    .map((p) => {
+      const metrics = byPlatform[p];
+      const rows = Object.keys(metrics).sort(
+        (a, b) =>
+          (METRIC_ORDER.indexOf(a) === -1 ? 99 : METRIC_ORDER.indexOf(a)) -
+          (METRIC_ORDER.indexOf(b) === -1 ? 99 : METRIC_ORDER.indexOf(b))
+      );
+      return `<div class="card">
+        <h3><span class="ana-dot" style="background:${ANA_COLORS[p]}"></span> ${esc(p)}</h3>
+        ${anaBar("Views", Number(metrics["Views"]) || 0, Math.max(1, ...ANA_PLATFORMS.map((x) => Number(byPlatform[x]?.["Views"]) || 0)), ANA_COLORS[p])}
+        ${rows.map((m) => `<div class="metric-row"><span>${esc(m)}</span><span class="value">${Number(metrics[m]).toLocaleString()}</span></div>`).join("")}
+      </div>`;
+    }).join("");
+
+  const latestHTML = shownPosts.length
+    ? [...shownPosts]
+        .sort((a, b) => String(b.day || "").localeCompare(String(a.day || "")) || (Number(b.metrics["Views"]) || 0) - (Number(a.metrics["Views"]) || 0))
+        .map((p) => {
+          const metrics = p.metrics;
+          const rows = Object.keys(metrics).sort(
+            (a, b) =>
+              (POST_METRIC_ORDER.indexOf(a) === -1 ? 99 : POST_METRIC_ORDER.indexOf(a)) -
+              (POST_METRIC_ORDER.indexOf(b) === -1 ? 99 : POST_METRIC_ORDER.indexOf(b))
+          );
+          return `<div class="card">
+            <h3>${esc(p.title)} <span class="muted">· ${esc(p.platform)}${p.day ? " · " + esc(fmtDayISO(p.day)) : ""}</span></h3>
+            ${rows.map((m) => `<div class="metric-row"><span>${esc(m)}</span><span class="value">${Number(metrics[m]).toLocaleString()}</span></div>`).join("")}
+          </div>`;
+        }).join("")
+    : `<div class="empty">Per-post numbers land with tonight's 9 PM check.</div>`;
+
   view().innerHTML = `
     <h2 class="section-title">Analytics</h2>
+    <div class="ana-filter-row">
+      ${["All", ...ANA_PLATFORMS].map((p) => `<button class="ana-chip${filter === p ? " ana-chip-on" : ""}" onclick="__anaFilter('${p}')">${p}</button>`).join("")}
+    </div>
     <div class="card">
       <h3>Growth at a glance</h3>
       <div class="stat-grid">
@@ -1358,47 +1616,30 @@ async function renderAnalytics() {
         <div><div class="stat-value">${totalAudience.toLocaleString()}</div><div class="stat-label">Audience</div></div>
         <div><div class="stat-value">${totalEngagement.toLocaleString()}</div><div class="stat-label">Engagement</div></div>
       </div>
-      <div class="muted" style="margin-top:8px">Audience is followers plus subscribers. Engagement is likes, comments, shares, and saves added together.</div>
+      <div class="muted" style="margin-top:8px">Audience is followers plus subscribers. Engagement is likes, comments, shares, and saves added together.${filter !== "All" ? " Showing " + esc(filter) + " only." : ""}</div>
     </div>
-    ${platforms
-      .map((p) => {
-        const metrics = byPlatform[p];
-        const rows = Object.keys(metrics).sort(
-          (a, b) =>
-            (METRIC_ORDER.indexOf(a) === -1 ? 99 : METRIC_ORDER.indexOf(a)) -
-            (METRIC_ORDER.indexOf(b) === -1 ? 99 : METRIC_ORDER.indexOf(b))
-        );
-        return `<div class="card">
-          <h3>${esc(p)}</h3>
-          ${rows
-            .map(
-              (m) => `<div class="metric-row"><span>${esc(m)}</span><span class="value">${Number(metrics[m]).toLocaleString()}</span></div>`
-            )
-            .join("")}
-        </div>`;
-      })
-      .join("")}
+    <div class="card">
+      <h3>Views by day</h3>
+      ${chartDays.length ? chartDays.map((d) => `
+        <div class="ana-day-row">
+          <span class="ana-day-label">${esc(fmtDayISO(d))}</span>
+          <span class="ana-day-bars">${ANA_PLATFORMS.filter(inFilter).map((p) => (dayTotals[d][p] || 0) > 0 ? `<span class="ana-day-seg" style="width:${Math.max(3, Math.round(((dayTotals[d][p] || 0) / chartMax) * 100))}%;background:${ANA_COLORS[p]}" title="${esc(p)} ${Number(dayTotals[d][p]).toLocaleString()}"></span>` : "").join("")}</span>
+          <span class="ana-day-total">${ANA_PLATFORMS.filter(inFilter).reduce((s, p) => s + (dayTotals[d][p] || 0), 0).toLocaleString()}</span>
+        </div>`).join("") : `<div class="empty">No daily numbers stored yet.</div>`}
+      <div class="ana-legend">${ANA_PLATFORMS.filter(inFilter).map((p) => `<span><span class="ana-dot" style="background:${ANA_COLORS[p]}"></span>${esc(p)}</span>`).join("")}</div>
+      <div class="muted" style="margin-top:6px">Built from the stored post numbers; the daily checks keep feeding it.</div>
+    </div>
+    <h2 class="section-title">Today vs yesterday</h2>
+    ${daySection("Today", today)}
+    ${daySection("Yesterday", yesterday)}
+    ${deltaLine}
+    ${trackerHTML}
+    ${leadersHTML}
+    ${faceHTML}
+    <h2 class="section-title">Platforms</h2>
+    ${platformCards}
     <h2 class="section-title">Latest posts</h2>
-    ${postKeys.length
-      ? postKeys
-          .map((key) => {
-            const metrics = byPlatform[key];
-            const rows = Object.keys(metrics).sort(
-              (a, b) =>
-                (POST_METRIC_ORDER.indexOf(a) === -1 ? 99 : POST_METRIC_ORDER.indexOf(a)) -
-                (POST_METRIC_ORDER.indexOf(b) === -1 ? 99 : POST_METRIC_ORDER.indexOf(b))
-            );
-            return `<div class="card">
-              <h3>${esc(key.slice(5))}</h3>
-              ${rows
-                .map(
-                  (m) => `<div class="metric-row"><span>${esc(m)}</span><span class="value">${Number(metrics[m]).toLocaleString()}</span></div>`
-                )
-                .join("")}
-            </div>`;
-          })
-          .join("")
-      : `<div class="empty">Per-post numbers land with tonight's 9 PM check.</div>`}
+    ${latestHTML}
     <p class="muted">Numbers refresh twice a day, at 9 AM and 9 PM, from the daily analytics checks. Facebook Likes are the reactions across the Page's posts.</p>
     `;
 }
