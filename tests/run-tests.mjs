@@ -124,5 +124,10 @@ test("tablet view widens the app, phone view untouched", "Dec 5: on David's iPad
   includes(css, ".swipe .day-col { flex: 0 0 calc(50% - 8px); }", "tablet two-day swipe missing");
 });
 
+test("alert landing repeats while media settles", "Dec 5: the Home alert for the 8:15 PM story landed David on the 7:30 PM card above it; one scrollIntoView settles before the videos above the target finish loading and push it down", () => {
+  includes(app, "function landOnCard(el)", "the settling landing helper is gone");
+  includes(app, "[250, 600, 1200, 2000]", "the landing no longer repeats while media settles");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

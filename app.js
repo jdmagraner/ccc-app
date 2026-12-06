@@ -162,14 +162,36 @@ async function scrollToCardWhenReady(target, tries = 40) {
     const el = document.getElementById(target) ||
       document.querySelector(`[data-card-anchor="${target}"]`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.classList.add("flash");
-      setTimeout(() => el.classList.remove("flash"), 1800);
+      landOnCard(el);
       return true;
     }
     await new Promise((r) => setTimeout(r, 200));
   }
   return false;
+}
+
+// Land on a card and STAY on it (David, Dec 5, 2026): a single
+// scrollIntoView was not enough. The alert for the 8:15 PM story
+// dropped him on the 7:30 PM card above it instead, because the
+// cards above the target keep growing as their videos and posters
+// load, pushing the target down the column after the scroll has
+// already settled. So the landing repeats for about two seconds
+// while the media settles (the same trick restorePlace uses), and
+// lets go the moment David starts scrolling himself.
+let landToken = 0;
+function landOnCard(el) {
+  const token = ++landToken;
+  const cancel = () => { if (landToken === token) landToken++; };
+  window.addEventListener("touchstart", cancel, { once: true, passive: true });
+  window.addEventListener("wheel", cancel, { once: true, passive: true });
+  const go = (smooth) => {
+    if (landToken !== token) return;
+    el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+    el.classList.add("flash");
+  };
+  go(true);
+  [250, 600, 1200, 2000].forEach((ms) => setTimeout(() => go(false), ms));
+  setTimeout(() => el.classList.remove("flash"), 2400);
 }
 
 document.addEventListener("click", async (e) => {

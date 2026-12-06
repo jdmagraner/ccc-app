@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-05-alert-landing", title: "Alerts land on the exact card, and stay there", date: "Dec 5, 2026",
+    body: "Tapping a Home alert for the 8:15 PM story was landing on the 7:30 PM clip above it: the cards above the target keep growing as their videos load, which pushed the right card down after the jump. The jump now repeats for a couple of seconds while everything settles, so you land on the card the alert names and stay on it. It lets go the moment you start scrolling yourself." },
   { id: "2026-12-05-tablet-view", title: "Tablet view: the app fills the iPad screen", date: "Dec 5, 2026",
     body: "On a tablet the app no longer sits in a narrow phone-sized column in the middle of the screen. It stretches out to use the width, and the sideways day views in Tasks and Calendar now show two days side by side instead of one squeezed day. The phone view is untouched, exactly as it was." },
   { id: "2026-12-05-tasks-badges", title: "Tasks buttons: simpler names, with pending counts", date: "Dec 5, 2026",
