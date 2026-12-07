@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-06-more-icons-alert-dates", title: "More: icons, Wall of Fame moved up, and friendlier alert dates", date: "Dec 6, 2026",
+    body: "Three tidy-ups. Every page under More now has its own icon: people for Community, a chart for Analytics, a calendar for Weekly Plan, a file box for Archived decisions, a trophy for Wall of Fame, and sparkles here on App Updates. The order changed too: Wall of Fame sits above App Updates, and App Updates stays last in the list. And the alerts at the top of Home write their dates the short way now, Mon-Dec 07 @7:30 AM, instead of the long computer format." },
   { id: "2026-12-06-follower-cards-top-bar", title: "Home follower cards: color bar on top, and they moved up", date: "Dec 6, 2026",
     body: "The four follower cards on Home wear their platform color differently now: the little dot next to the name is gone, and the color runs as a bar across the top of each card, the same accent style the alert rows use on their edge. The platform name sits under that bar with the whole card width to itself, so Instagram and Facebook fit clean. The cards also moved: they now sit above the views graphs, still under This month, so the counts are the first thing you see." },
   { id: "2026-12-06-top-clips-podium", title: "Top Clips: a podium now", date: "Dec 6, 2026",

@@ -1302,6 +1302,18 @@ const STREAM_LINKS = [
 // does not reset the others, and a re-render keeps your week.
 const homeWeekPages = {};
 
+// Home alert dates in David's format (Dec 6, 2026, Batch 5): clip
+// titles carry an ISO date and time ("Bloodline — 2026-12-07
+// 7:30 AM"); the alert rows show it as "Mon-Dec 07 @7:30 AM".
+const ALERT_WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ALERT_MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtAlertText(text) {
+  return String(text || "").replace(/(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}:\d{2}\s*[AP]M)/i, (m, y, mo, d, time) => {
+    const wd = ALERT_WD[new Date(Number(y), Number(mo) - 1, Number(d)).getDay()];
+    return `${wd}-${ALERT_MO[Number(mo) - 1]} ${d} @${time.replace(/\s+/g, " ")}`;
+  });
+}
+
 async function renderHome() {
   view().innerHTML = `
     <div class="home-logo-wrap">
@@ -1363,7 +1375,7 @@ async function renderHome() {
   $("#home-alerts").innerHTML = alerts.length
     ? alerts.map((a) => `
       <div class="alert-row" data-goto="${a.tab}"${a.target ? ` data-goto-target="${a.target}"` : ""}>
-        <span>${esc(a.text)}</span><span class="alert-arrow">›</span>
+        <span>${esc(fmtAlertText(a.text))}</span><span class="alert-arrow">›</span>
       </div>`).join("")
     : `<div class="empty">All clear. Nothing needs you right now.</div>`;
 
@@ -3675,27 +3687,33 @@ async function renderMore() {
       <p id="setname-status" class="muted" role="status"></p>
     </div>
     <div class="alert-row" data-goto="outreach">
-      <span><strong>Community</strong><br><span class="muted">Today's outreach, your review queue, and comments</span></span>
+      <span class="more-icon">👥</span>
+      <span class="more-row-text"><strong>Community</strong><br><span class="muted">Today's outreach, your review queue, and comments</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="analytics">
-      <span><strong>Analytics</strong><br><span class="muted">The detailed numbers behind Home</span></span>
+      <span class="more-icon">📊</span>
+      <span class="more-row-text"><strong>Analytics</strong><br><span class="muted">The detailed numbers behind Home</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="plan">
-      <span><strong>Weekly Plan</strong><br><span class="muted">The week ahead, day by day</span></span>
+      <span class="more-icon">🗓️</span>
+      <span class="more-row-text"><strong>Weekly Plan</strong><br><span class="muted">The week ahead, day by day</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="archived">
-      <span><strong>Archived decisions</strong><br><span class="muted">Decisions you archived, kept here</span></span>
-      <span class="alert-arrow">›</span>
-    </div>
-    <div class="alert-row" data-goto="updates">
-      <span><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
+      <span class="more-icon">🗂️</span>
+      <span class="more-row-text"><strong>Archived decisions</strong><br><span class="muted">Decisions you archived, kept here</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="fame">
-      <span><strong>Wall of Fame</strong><br><span class="muted">The best of CCC so far: top post, biggest day, fan love</span></span>
+      <span class="more-icon">🏆</span>
+      <span class="more-row-text"><strong>Wall of Fame</strong><br><span class="muted">The best of CCC so far: top post, biggest day, fan love</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
+    <div class="alert-row" data-goto="updates">
+      <span class="more-icon">✨</span>
+      <span class="more-row-text"><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <h2 class="section-title">Settings</h2>

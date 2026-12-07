@@ -397,5 +397,27 @@ test("wall of fame entries show the actual posted clip", "Dec 6 (Batch 2): David
   includes(css, ".fame-thumb {", "fame thumbnail styling missing");
 });
 
+test("more rows carry unique icons, wall of fame above app updates, updates last", "Dec 6 (Batch 5): David asked for a unique icon on each More subtab row, Wall of Fame moved above App Updates, and App Updates kept at the very end of the list", () => {
+  const order = ["outreach", "analytics", "plan", "archived", "fame", "updates"].map((g) => app.indexOf(`data-goto="${g}"`));
+  assert(order.every((i) => i >= 0), "a More row is missing");
+  assert(order.every((v, i) => i === 0 || v > order[i - 1]), "More rows are out of order: Community, Analytics, Weekly Plan, Archived decisions, Wall of Fame, App Updates");
+  for (const icon of ["👥", "📊", "🗓️", "🗂️", "🏆", "✨"]) includes(app, `<span class="more-icon">${icon}</span>`, `More icon missing: ${icon}`);
+  const css = read("styles.css");
+  includes(css, ".more-icon {", "More icon styling missing");
+  includes(css, ".more-row-text {", "More row text flex styling missing");
+});
+
+test("home alerts write dates as Mon-Dec 07 @7:30 AM", "Dec 6 (Batch 5): the Home alert rows showed the raw ISO date from the clip titles (2026-12-07 7:30 AM); David wants his short format, weekday and month names with the time joined by an @ sign", () => {
+  includes(app, "function fmtAlertText(text)", "the alert date formatter is missing");
+  includes(app, "fmtAlertText(a.text)", "Home alerts do not run their text through the date formatter");
+  includes(app, "@${time", "the formatter does not join the time with an @ sign");
+  const m = app.match(/const ALERT_WD[\s\S]*?\n\}/);
+  assert(m, "could not extract fmtAlertText to exercise it");
+  const fmt = new Function(`${m[0]}; return fmtAlertText;`)();
+  assert(fmt("Ready for your approval: Bloodline — 2026-12-07 7:30 AM") === "Ready for your approval: Bloodline — Mon-Dec 07 @7:30 AM", "Dec 7, 2026 alert does not render as Mon-Dec 07 @7:30 AM");
+  assert(fmt("Ready for your approval: Story — 2026-12-06 8:00 AM") === "Ready for your approval: Story — Sun-Dec 06 @8:00 AM", "Dec 6, 2026 alert does not render as Sun-Dec 06 @8:00 AM");
+  assert(fmt("Decision pending: Test") === "Decision pending: Test", "text without an ISO date must pass through untouched");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
