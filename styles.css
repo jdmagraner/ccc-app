@@ -1359,3 +1359,70 @@ html[data-theme="light"] .linklike { color: var(--accent); }
 }
 #view.tab-anim-next { animation: tabInNext 0.22s ease-out; }
 #view.tab-anim-prev { animation: tabInPrev 0.22s ease-out; }
+
+/* Batch 6 (David, Dec 7, 2026): MANUAL SCHEDULE badge, Today at a
+   Glance, the posting streak, the winner spotlight, the Verse of the
+   Day gate, and the pre-approval row. */
+.manual-badge {
+  display: inline-block;
+  background: #b3541e;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+.glance-card { padding: 6px 14px; }
+.glance-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 9px 0; border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.glance-row:last-child { border-bottom: none; }
+.glance-time { font-weight: 700; white-space: nowrap; min-width: 64px; }
+.glance-name { flex: 1; min-width: 0; }
+.glance-plat { color: var(--muted); }
+.glance-status { color: var(--muted); white-space: nowrap; font-size: 0.85rem; }
+.streak-badge {
+  margin: 10px 0 2px; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); font-weight: 600;
+}
+.streak-best { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; margin-top: 2px; }
+.winner-card { border-left: 4px solid var(--gold); }
+.winner-title { font-size: 1.15rem; font-weight: 700; }
+.winner-nums { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.winner-nums strong { font-size: 1.05rem; }
+.preapprove-row {
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px dashed var(--border-strong); border-radius: 10px;
+}
+.preapprove-row.done { border-style: solid; border-color: var(--gold); }
+.preapprove-row label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.preapprove-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
+.preapprove-row .muted { margin-top: 4px; }
+.verse-gate {
+  position: fixed; inset: 0; z-index: 400;
+  background: linear-gradient(160deg, #0d1b33 0%, #12294d 58%, #1a3560 100%);
+  color: #f5f0e8;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; overflow-y: auto;
+}
+.verse-gate-inner { max-width: 430px; text-align: center; }
+.verse-gate-logo { width: 74px; height: 74px; border-radius: 50%; opacity: 0.92; margin-bottom: 14px; }
+.verse-gate-kicker {
+  color: #e9a13b; text-transform: uppercase; letter-spacing: 0.22em;
+  font-size: 0.72rem; font-weight: 700; margin-bottom: 16px;
+}
+.verse-gate-text { font-size: 1.45rem; line-height: 1.55; font-weight: 600; }
+.verse-gate-ref { color: #e9a13b; font-weight: 700; margin: 16px 0 26px; }
+.verse-gate-btn {
+  background: #e9a13b; color: #14213c; border: none;
+  font-size: 1.05rem; font-weight: 700;
+  padding: 13px 34px; border-radius: 999px; cursor: pointer;
+}
+.verse-gate-btn:disabled { opacity: 0.6; }
+.verse-gate-note { color: rgba(245, 240, 232, 0.65); font-size: 0.85rem; margin-top: 14px; }

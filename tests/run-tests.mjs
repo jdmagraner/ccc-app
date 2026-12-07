@@ -419,5 +419,122 @@ test("home alerts write dates as Mon-Dec 07 @7:30 AM", "Dec 6 (Batch 5): the Hom
   assert(fmt("Decision pending: Test") === "Decision pending: Test", "text without an ISO date must pass through untouched");
 });
 
+// --- Batch 6 (Dec 7, 2026) -------------------------------------------------
+// The pure Batch 6 logic is lifted out of app.js between its markers
+// and exercised directly, the same trick as the alert-date test.
+function batch6() {
+  const m = app.match(/\/\/ BATCH6-PURE-BEGIN([\s\S]*?)\/\/ BATCH6-PURE-END/);
+  assert(m, "could not extract the Batch 6 pure block");
+  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, glanceStatus, appDayISO, postingStreak, verseForDay, preapprovalState, FALLBACK_VERSES };`)();
+}
+
+test("top clips and wall of fame rank from the permanent all-time record", "Dec 7 (Batch 6): Top Clips ranked only the newest 6 stored Post rows; when Home Is Her Name's 103-view TikTok row aged out and was deleted, it fell off the podium. The AllTime rows never age out and both Home and the Wall of Fame now merge them in", () => {
+  includes(app, "collectPostRecords(nums)", "Home Top Clips no longer reads the merged all-time record");
+  includes(app, "collectPostRecords(numbers)", "Wall of Fame no longer reads the merged all-time record");
+  includes(app, 'ALLTIME_PREFIX = "AllTime · "', "the AllTime key prefix is gone");
+  const b6 = batch6();
+  const records = b6.collectPostRecords([
+    { platform: "Post · TikTok · Luz Da Casa", metric: "Views", value: 97 },
+    { platform: "AllTime · TikTok · Home Is Her Name", metric: "Views", value: 103 },
+    { platform: "AllTime · TikTok · Home Is Her Name", metric: "Saves", value: 1 },
+    { platform: "AllTime · TikTok · Luz Da Casa", metric: "Views", value: 97 },
+  ]);
+  const hi = records.find((r) => r.title === "Home Is Her Name");
+  assert(hi && hi.metrics.Views === 103 && hi.metrics.Saves === 1, "the aged-out Home Is Her Name record did not survive the merge");
+  const top = records.filter((r) => r.metrics.Views !== undefined).sort((a, b) => b.metrics.Views - a.metrics.Views)[0];
+  assert(top.title === "Home Is Her Name", "the all-time merge does not put the 103-view post back on top");
+});
+
+test("manual schedule badge marks David's cards only", "Dec 7 (Batch 6): David asked for a MANUAL SCHEDULE label on the cards he must post himself, every TikTok card and any story whose concept names a sound for him to attach, so he knows not to wait on Muse", () => {
+  includes(app, "MANUAL SCHEDULE", "the badge text is gone");
+  includes(app, "manualBadge(s, clip)", "slot cards no longer render the badge");
+  const b6 = batch6();
+  assert(b6.isManualSlot(["TikTok"], "post", "") === true, "a TikTok card must be manual");
+  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: none") === false, "a story with no sound is Muse's to post");
+  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: \"Gratitude\" by Brandon Lake, attach in the app") === true, "a story naming a platform sound must be manual");
+  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight") === true, "an explicit MANUAL flag must mark the card");
+  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "Winner cross-post") === false, "a plain cross-post stays Muse's");
+});
+
+test("today at a glance renders today's slate with truthful statuses", "Dec 7 (Batch 6): David wanted the whole day in one look on Home, time order, with where each thing stands, tapping a row landing on its card", () => {
+  includes(app, 'id="home-glance"', "the glance container is missing from Home");
+  includes(app, "Today at a glance", "the glance heading is missing");
+  includes(app, 'class="glance-row"', "glance rows do not render");
+  const b6 = batch6();
+  assert(b6.glanceStatus("planned", "posted", false, false) === "Posted ✓", "a posted clip must read Posted");
+  assert(b6.glanceStatus("planned", "approved", false, true) === "Waiting on David", "an approved manual card is waiting on David");
+  assert(b6.glanceStatus("planned", "approved", false, false) === "Approved", "an approved Muse card reads Approved");
+  assert(b6.glanceStatus("planned", "ready", false, false) === "Clip review", "a ready clip is in clip review");
+  assert(b6.glanceStatus("planned", "building", true, false) === "Concept review", "an actionable concept outranks building");
+  assert(b6.glanceStatus("missed", null, false, false) === "Missed", "a missed slot reads Missed");
+});
+
+test("posting streak counts full days only and keeps the best", "Dec 7 (Batch 6): the streak badge is a scoreboard David protects; it must count only days where every planned slot posted, skip days with nothing planned, and remember the best run", () => {
+  includes(app, 'id="home-streak"', "the streak container is missing from Home");
+  includes(app, "postingStreak(streakDayMap, todayISO())", "Home no longer computes the streak from slot history");
+  const b6 = batch6();
+  const map = {
+    "2026-12-03": { total: 3, posted: 3 },
+    "2026-12-04": { total: 3, posted: 3 },
+    "2026-12-05": { total: 5, posted: 5 },
+    "2026-12-06": { total: 4, posted: 3 },
+  };
+  const s = b6.postingStreak(map, "2026-12-07");
+  assert(s.current === 0 && s.best === 3, `expected current 0 (Dec 6 missed one) and best 3, got ${JSON.stringify(s)}`);
+  const s2 = b6.postingStreak({ ...map, "2026-12-06": { total: 4, posted: 4 } }, "2026-12-07");
+  assert(s2.current === 4 && s2.best === 4, `expected a live 4-day streak, got ${JSON.stringify(s2)}`);
+  const s3 = b6.postingStreak({ "2026-12-05": { total: 2, posted: 2 }, "2026-12-07": { total: 1, posted: 1 } }, "2026-12-07");
+  assert(s3.current === 2, "a day with no slots planned must not break the streak");
+});
+
+test("yesterday's winner spotlight reads the recorded pick and hides without one", "Dec 7 (Batch 6): the spotlight shows yesterday's winning song with the numbers that won it, and shows nothing at all when no pick was recorded, never placeholder data", () => {
+  includes(app, 'id="home-winner"', "the winner container is missing from Home");
+  includes(app, "collectWinner(nums, addDaysISO(-1))", "Home no longer looks up yesterday's pick");
+  const b6 = batch6();
+  const nums = [
+    { platform: "Winner · 2026-12-05 · TikTok · Home Is Her Name", metric: "Views", value: 103 },
+    { platform: "Winner · 2026-12-05 · TikTok · Home Is Her Name", metric: "Saves", value: 1 },
+  ];
+  const w = b6.collectWinner(nums, "2026-12-05");
+  assert(w && w.title === "Home Is Her Name" && w.metrics.Views === 103, "the recorded pick did not come back");
+  assert(b6.collectWinner(nums, "2026-12-06") === null, "a day with no pick must return null so the card hides");
+});
+
+test("verse gate: the app day starts at 5 AM and a verse always exists", "Dec 7 (Batch 6): David's gate shows today's verse on the first open after 5 AM, never waits on the 8 AM post, and is never skipped; the fallback list guarantees a verse even when a day was never loaded", () => {
+  includes(app, 'el.id = "verse-gate"', "the verse gate overlay is missing");
+  includes(app, "maybeShowVerseGate()", "the gate is never checked");
+  includes(app, '"verse_read"', "marking the verse read does not log its action");
+  includes(app, '"verse"', "the verse schedule is not read from the actions log");
+  includes(app, "I read it", "the gate's read button wording is gone");
+  const b6 = batch6();
+  assert(b6.appDayISO(new Date(2026, 11, 7, 4, 59)) === "2026-12-06", "4:59 AM still belongs to the previous app day");
+  assert(b6.appDayISO(new Date(2026, 11, 7, 5, 0)) === "2026-12-07", "5:00 AM starts the new app day");
+  assert(b6.appDayISO(new Date(2026, 11, 7, 0, 30)) === "2026-12-06", "just after midnight is still the previous app day");
+  assert(b6.appDayISO(new Date(2026, 11, 7, 23, 30)) === "2026-12-07", "late evening is the same app day");
+  const scheduled = b6.verseForDay({ "2026-12-07": { ref: "Isaiah 41:10", text: "So do not fear" } }, "2026-12-07");
+  assert(scheduled.source === "schedule" && scheduled.ref === "Isaiah 41:10", "the loaded verse must win over the fallback");
+  const fallback = b6.verseForDay({}, "2026-12-25");
+  assert(fallback.source === "fallback" && fallback.ref && fallback.text, "an unloaded day must still produce a verse");
+  assert(b6.FALLBACK_VERSES.length >= 7, "the fallback list is too thin to be a real backstop");
+  const css = read("styles.css");
+  includes(css, ".verse-gate {", "verse gate styling missing");
+});
+
+test("pre-approval checkbox appears only after full approval and clears on edit", "Dec 7 (Batch 6): David's checkbox is the final seal on a card: hidden until the concept and the finished clip are approved, and any later edit or un-check clears it, so a changed card never rides on a stale yes", () => {
+  includes(app, "preapprovalRow(c)", "clip cards no longer render the pre-approval row");
+  includes(app, 'data-preapprove="${c.id}"', "the checkbox lost its hook");
+  includes(app, '"preapprove"', "checking the box does not log its action");
+  includes(app, '"preapprove_clear"', "un-checking does not log its clear action");
+  const b6 = batch6();
+  const base = { status: "ready", _conceptVerb: "concept_approve" };
+  assert(b6.preapprovalState(base) === "hidden", "a clip still in review must not offer the checkbox");
+  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept" }) === "hidden", "an unapproved concept must keep the checkbox hidden");
+  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve" }) === "available", "a fully approved card must offer the checkbox");
+  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z" }) === "checked", "a fresh check must read checked");
+  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z", _lastChangeAt: "2026-12-07T11:00:00Z" }) === "available", "an edit after the check must clear it");
+  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z", _preapproveClearAt: "2026-12-07T12:00:00Z" }) === "available", "an un-check after the check must clear it");
+  assert(b6.preapprovalState({ status: "posted", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z" }) === "hidden", "a posted card no longer needs the checkbox");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

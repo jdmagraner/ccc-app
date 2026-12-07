@@ -382,6 +382,10 @@ async function renderShell() {
   await loadProfile();
   $("#who").textContent = profile ? profile.display_name : session.user.email;
   paintHeaderAvatar();
+  // Verse of the Day gate (Batch 6): on the first open of an app day
+  // the verse covers the app before Home renders; the tap on "I read
+  // it" is what unlocks it. Checked here, once per app day per user.
+  await maybeShowVerseGate();
   renderTab(currentTab);
 }
 
@@ -933,7 +937,7 @@ async function clipsBySlot(slots) {
       .select("*, profiles(display_name)")
       .eq("card_type", "clip")
       .in("card_id", clipIds)
-      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
+      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit", "preapprove", "preapprove_clear"])
       .order("created_at", { ascending: false });
     const profs = await allProfiles();
     for (const a of acts || []) {
@@ -943,6 +947,18 @@ async function clipsBySlot(slots) {
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
       if (a.verb === "edit" || a.verb === "concept_edit") {
         (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: avatarOf(profs, a.actor_id) });
+        if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
+      }
+      // Pre-approval (Batch 6): rows arrive newest first, so the
+      // first preapprove / preapprove_clear seen is the standing one.
+      if ((a.verb === "preapprove" || a.verb === "preapprove_clear") && !c._preDecided) {
+        c._preDecided = true;
+        if (a.verb === "preapprove") {
+          c._preapprovedAt = a.created_at;
+          c._preapproveName = a.profiles?.display_name || "Someone";
+        } else {
+          c._preapproveClearAt = a.created_at;
+        }
       }
     }
   }
@@ -1210,12 +1226,13 @@ function slotCard(s, clip) {
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
       </div>
-      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
+      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
       ${clip ? statusBar(clip, s) : ""}
       ${clip ? conceptSection(clip, s) : ""}
       ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
       ${clip ? downloadRow(clip) : ""}
       ${clip ? copyRow(clip) : ""}
+      ${clip ? preapprovalRow(clip) : ""}
       ${!clip && s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
@@ -1314,12 +1331,307 @@ function fmtAlertText(text) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Batch 6 (David, Dec 7, 2026): the pure logic behind the new Home
+// sections (Today at a Glance, posting streak, winner spotlight, the
+// all-time Top Clips record), the Verse of the Day gate, and the
+// pre-approval checkbox. Everything between the BATCH6-PURE markers is
+// self-contained (no app globals) so tests/run-tests.mjs can lift it
+// out and exercise it directly.
+// BATCH6-PURE-BEGIN
+const ALLTIME_PREFIX = "AllTime · ";
+const POST_PREFIX = "Post · ";
+const WINNER_PREFIX = "Winner · ";
+
+// "Post · <Platform> · <Title>" and "AllTime · <Platform> · <Title>"
+// keys, split into platform and title.
+function parsePostKey(key, prefix) {
+  const s = String(key || "");
+  if (!s.startsWith(prefix)) return null;
+  const parts = s.slice(prefix.length).split(" · ");
+  if (parts.length < 2) return null;
+  return { platform: parts[0], title: parts.slice(1).join(" · ") };
+}
+
+// The permanent all-time post record (Batch 6, item 1): the analytics
+// runs keep only the newest 6 "Post · ..." rows in live_numbers and
+// delete older ones as they age out, which dropped Home Is Her Name
+// (103 views) off the Top Clips podium. Alongside them the runs now
+// maintain "AllTime · ..." rows for every post ever measured, never
+// deleted, values refreshed on every read. This merges both sets into
+// one record per post; an AllTime value wins over the Post value for
+// the same metric, because AllTime is the record that never ages out.
+function collectPostRecords(nums) {
+  const byKey = {};
+  for (const n of nums || []) (byKey[n.platform] = byKey[n.platform] || {})[n.metric] = n.value;
+  const merged = {};
+  const add = (key, parsed) => {
+    const id = parsed.platform + " · " + parsed.title;
+    merged[id] = {
+      platform: parsed.platform, title: parsed.title,
+      metrics: { ...((merged[id] || {}).metrics || {}), ...byKey[key] },
+    };
+  };
+  for (const key of Object.keys(byKey)) { const p = parsePostKey(key, POST_PREFIX); if (p) add(key, p); }
+  for (const key of Object.keys(byKey)) { const p = parsePostKey(key, ALLTIME_PREFIX); if (p) add(key, p); }
+  return Object.values(merged);
+}
+
+// "Winner · <Day ISO> · <Platform> · <Title>" rows: the morning
+// analytics run writes one set per day for the song it picked as that
+// day's TikTok winner (the pick that feeds that night's 8 PM
+// cross-post). collectWinner returns the pick for one day, or null
+// when no pick was recorded for it, so Home can hide the card instead
+// of showing placeholder data.
+function parseWinnerKey(key) {
+  const s = String(key || "");
+  if (!s.startsWith(WINNER_PREFIX)) return null;
+  const parts = s.slice(WINNER_PREFIX.length).split(" · ");
+  if (parts.length < 3) return null;
+  return { day: parts[0], platform: parts[1], title: parts.slice(2).join(" · ") };
+}
+function collectWinner(nums, dayIso) {
+  const byKey = {};
+  for (const n of nums || []) (byKey[n.platform] = byKey[n.platform] || {})[n.metric] = n.value;
+  for (const key of Object.keys(byKey)) {
+    const p = parseWinnerKey(key);
+    if (p && p.day === dayIso) return { ...p, metrics: byKey[key] };
+  }
+  return null;
+}
+
+// MANUAL SCHEDULE detection (Batch 6, item 2): a card is David's to
+// post himself when any destination is TikTok (he schedules all
+// TikTok in Studio), when the concept carries an explicit MANUAL line
+// (the manager flags one-off manual cases, like the Dec 7 Instagram
+// control test, this way), or when a story's concept names a sound to
+// attach in the app (a platform-library sound: the SOUND line names a
+// song instead of "none").
+function isManualSlot(platforms, slotType, conceptIdea) {
+  if ((platforms || []).includes("TikTok")) return true;
+  const idea = String(conceptIdea || "");
+  if (/\bmanual schedule\b/i.test(idea) || /(^|\n)\s*manual\b/i.test(idea)) return true;
+  if (slotType === "story") {
+    const m = idea.match(/sound\s*:\s*([^\n]+)/i);
+    if (m && !/^\s*(none|no sound|silent)\b/i.test(m[1])) return true;
+  }
+  return false;
+}
+
+// One truthful status line for a Today at a Glance row, from the slot
+// and clip state only.
+function glanceStatus(slotStatus, clipStatus, conceptActionable, manual) {
+  if (clipStatus === "posted" || slotStatus === "posted") return "Posted ✓";
+  if (slotStatus === "missed") return "Missed";
+  if (!clipStatus) return slotStatus === "requested" ? "Requested" : "Planned";
+  if (conceptActionable) return "Concept review";
+  switch (clipStatus) {
+    case "requested": return "Concept requested";
+    case "building": return "Building";
+    case "ready": return "Clip review";
+    case "approved": return manual ? "Waiting on David" : "Approved";
+    case "scheduled": return manual ? "Scheduled by David" : "Scheduled";
+    case "declined": return "Declined";
+    default: return clipStatus;
+  }
+}
+
+// The app day (Batch 6, item 6): a new day starts at 5:00 AM local.
+// Before 5 AM you are still in the previous app day, so the Verse of
+// the Day gate for the new day never fires in the middle of the night.
+function appDayISO(date) {
+  const d = new Date(date);
+  if (d.getHours() < 5) d.setDate(d.getDate() - 1);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Posting streak (Batch 6, item 4): dayMap is { iso: { total, posted } }
+// over planned slots (cancelled slots already removed by the caller).
+// A day counts when it had at least one slot and every slot posted.
+// Days with no slots at all neither build nor break a streak. The
+// current streak ends today when today is already complete, else
+// yesterday; best is the longest run anywhere in the map.
+function postingStreak(dayMap, todayIso) {
+  const pad = (x) => String(x).padStart(2, "0");
+  const shift = (iso, n) => {
+    const d = new Date(iso + "T12:00:00");
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const days = Object.keys(dayMap || {}).filter((iso) => iso <= todayIso).sort();
+  if (!days.length) return { current: 0, best: 0 };
+  const complete = (iso) => {
+    const d = dayMap[iso];
+    return !!d && d.total > 0 && d.posted >= d.total;
+  };
+  let best = 0, run = 0;
+  for (let iso = days[0]; iso <= todayIso; iso = shift(iso, 1)) {
+    if (iso in dayMap) { run = complete(iso) ? run + 1 : 0; if (run > best) best = run; }
+  }
+  let current = 0;
+  let cursor = complete(todayIso) ? todayIso : shift(todayIso, -1);
+  for (let i = 0; i < 366 && cursor >= days[0]; i++) {
+    if (cursor in dayMap) { if (!complete(cursor)) break; current++; }
+    cursor = shift(cursor, -1);
+  }
+  return { current, best };
+}
+
+// The Verse of the Day gate's backstop (Batch 6, item 6): if a day's
+// verse was never loaded into the schedule, the gate still shows a
+// verse from this built-in list, picked by the day of the year, so
+// the gate never silently skips and never locks anyone out verse-less.
+const FALLBACK_VERSES = [
+  { ref: "Psalm 23:1", text: "The LORD is my shepherd, I lack nothing." },
+  { ref: "Isaiah 41:10", text: "So do not fear, for I am with you; do not be dismayed, for I am your God. I will strengthen you and help you; I will uphold you with my righteous right hand." },
+  { ref: "Philippians 4:13", text: "I can do all this through him who gives me strength." },
+  { ref: "Romans 8:28", text: "And we know that in all things God works for the good of those who love him, who have been called according to his purpose." },
+  { ref: "Jeremiah 29:11", text: "For I know the plans I have for you, declares the LORD, plans to prosper you and not to harm you, plans to give you hope and a future." },
+  { ref: "Proverbs 3:5-6", text: "Trust in the LORD with all your heart and lean not on your own understanding; in all your ways submit to him, and he will make your paths straight." },
+  { ref: "Matthew 6:33", text: "But seek first his kingdom and his righteousness, and all these things will be given to you as well." },
+  { ref: "Deuteronomy 31:8", text: "The LORD himself goes before you and will be with you; he will never leave you nor forsake you. Do not be afraid; do not be discouraged." },
+];
+function verseForDay(schedule, iso) {
+  if (schedule && schedule[iso] && schedule[iso].ref && schedule[iso].text) {
+    return { ref: schedule[iso].ref, text: schedule[iso].text, source: "schedule" };
+  }
+  const d = new Date(iso + "T12:00:00");
+  const start = new Date(d.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((d - start) / 86400000);
+  const v = FALLBACK_VERSES[dayOfYear % FALLBACK_VERSES.length];
+  return { ref: v.ref, text: v.text, source: "fallback" };
+}
+
+// Pre-approval checkbox gating (Batch 6, item 7): the checkbox is the
+// final seal on a card, so it stays hidden until the concept is
+// approved (when the card has a concept at all) AND the finished clip
+// is approved (status approved, or scheduled after approval). A check
+// stands only while it is newer than the last edit or concept edit
+// and newer than any later un-check: any change to the card clears it.
+function preapprovalState(c) {
+  if (!c) return "hidden";
+  if (c.status !== "approved" && c.status !== "scheduled") return "hidden";
+  if (c._conceptVerb && c._conceptVerb !== "concept_approve") return "hidden";
+  const at = c._preapprovedAt || "";
+  if (at && at > (c._lastChangeAt || "") && at > (c._preapproveClearAt || "")) return "checked";
+  return "available";
+}
+// BATCH6-PURE-END
+
+// The MANUAL SCHEDULE badge itself (Batch 6, item 2): marks the cards
+// David posts himself, on Deck and Calendar cards and in the glance.
+function manualBadge(s, clip) {
+  if (!s) return "";
+  return isManualSlot(slotPlatforms(s), s.slot_type, clip ? clip._conceptIdea : "")
+    ? ` <span class="manual-badge">MANUAL SCHEDULE</span>` : "";
+}
+
+// The pre-approval row for a clip card (Batch 6, item 7). Checking the
+// box logs a "preapprove" action; un-checking logs "preapprove_clear".
+// Muse's runs read the same actions before asking David for any
+// scheduling or posting approval on that card.
+function preapprovalRow(c) {
+  const state = preapprovalState(c);
+  if (state === "hidden") return "";
+  if (state === "checked") {
+    return `
+    <div class="preapprove-row done">
+      <label><input type="checkbox" data-preapprove="${c.id}" checked> Pre-approved${c._preapproveName ? ` by ${esc(c._preapproveName)}` : ""}</label>
+      <div class="muted">Fully finished. When the time comes, Muse executes this one with no more approval needed. Any edit clears this check.</div>
+    </div>`;
+  }
+  return `
+    <div class="preapprove-row">
+      <label><input type="checkbox" data-preapprove="${c.id}"> Pre-approve this card</label>
+      <div class="muted">Only check this once everything is approved. It means: fully finished, execute at the slot time, no more approval needed from us.</div>
+    </div>`;
+}
+
+document.addEventListener("change", async (e) => {
+  const box = e.target.closest("[data-preapprove]");
+  if (!box) return;
+  const id = box.dataset.preapprove;
+  box.disabled = true;
+  if (box.checked) {
+    await logAction("preapprove", "clip", id, "Pre-approved in the app: fully finished, execute at the slot time, no further approval needed.");
+  } else {
+    await logAction("preapprove_clear", "clip", id, "Pre-approval removed in the app.");
+  }
+  renderTab(currentTab);
+});
+
+// Verse of the Day gate (Batch 6, item 6): the first open of an app
+// day (the day starts at 5:00 AM) covers the app with today's verse
+// before Home. Tapping "I read it" logs a verse_read action for this
+// user and this app day, and only that tap unlocks the app; later
+// opens the same app day go straight in. The schedule lives in the
+// actions table (verb "verse", card_type "verse", body a JSON
+// {"date","ref","text"}), loaded ahead by Muse's daily flows; the
+// built-in fallback list above guarantees a verse even if a day was
+// never loaded, so the gate never skips.
+let verseGateDay = null;
+async function maybeShowVerseGate() {
+  if (!session) return;
+  const iso = appDayISO(new Date());
+  if (verseGateDay === iso) return;
+  verseGateDay = iso;
+  let read = false;
+  try {
+    const { data } = await supa.from("actions").select("id")
+      .eq("verb", "verse_read").eq("card_type", "verse")
+      .eq("actor_id", session.user.id).eq("body", iso).limit(1);
+    read = !!(data && data.length);
+  } catch (err) { /* the read check failed: still show the gate; the tap writes the row */ }
+  if (read) return;
+  const schedule = {};
+  try {
+    const { data } = await supa.from("actions").select("body, created_at")
+      .eq("verb", "verse").eq("card_type", "verse")
+      .order("created_at", { ascending: false }).limit(120);
+    for (const row of data || []) {
+      try {
+        const v = JSON.parse(row.body || "");
+        if (v && v.date && v.ref && v.text && !schedule[v.date]) schedule[v.date] = { ref: v.ref, text: v.text };
+      } catch (err) { /* a malformed verse row never blocks the gate */ }
+    }
+  } catch (err) { /* the schedule fetch failed: the fallback verse still shows */ }
+  showVerseGate(iso, verseForDay(schedule, iso));
+}
+
+function showVerseGate(iso, verse) {
+  if (document.getElementById("verse-gate")) return;
+  const el = document.createElement("div");
+  el.id = "verse-gate";
+  el.className = "verse-gate";
+  el.innerHTML = `
+    <div class="verse-gate-inner">
+      <img class="verse-gate-logo" src="logo-round.jpg" alt="">
+      <div class="verse-gate-kicker">Verse of the Day</div>
+      <div class="verse-gate-text">${esc(verse.text)}</div>
+      <div class="verse-gate-ref">${esc(verse.ref)} · NIV</div>
+      <button class="verse-gate-btn" id="verse-gate-read" type="button">I read it</button>
+      <div class="verse-gate-note">Take a moment with it first. The app opens when you mark it read.</div>
+    </div>`;
+  document.body.appendChild(el);
+  el.querySelector("#verse-gate-read").addEventListener("click", async () => {
+    const btn = el.querySelector("#verse-gate-read");
+    btn.disabled = true;
+    btn.textContent = "Opening...";
+    try { await logAction("verse_read", "verse", null, iso); } catch (err) { /* unlocking never waits on the write */ }
+    el.remove();
+  });
+}
+
 async function renderHome() {
   view().innerHTML = `
     <div class="home-logo-wrap">
       <img class="home-logo" id="hero-refresh" src="logo-round.jpg" alt="Cross Company Crew logo" title="Tap to refresh">
     </div>
     <div id="home-alerts"></div>
+    <div id="home-glance"></div>
+    <div id="home-streak"></div>
+    <div id="home-winner"></div>
     <h2 class="section-title">This month</h2>
     <div id="home-chart"></div>
     <div id="home-topclips"></div>
@@ -1344,11 +1656,17 @@ async function renderHome() {
     .from("clips").select("id, title, slot_id").eq("status", "ready");
   const slotTimes = {};
   const slotDates = {};
+  const slotManual = {};
   const readySlotIds = [...new Set((ready || []).map((c) => c.slot_id).filter(Boolean))];
   if (readySlotIds.length) {
     const { data: rslots } = await supa
-      .from("slots").select("id, scheduled_at, slot_date").in("id", readySlotIds);
-    for (const s of rslots || []) { slotTimes[s.id] = s.scheduled_at; slotDates[s.id] = s.slot_date; }
+      .from("slots").select("id, scheduled_at, slot_date, platform, slot_type").in("id", readySlotIds);
+    for (const s of rslots || []) {
+      slotTimes[s.id] = s.scheduled_at; slotDates[s.id] = s.slot_date;
+      // MANUAL SCHEDULE in the alert too (Batch 6): a TikTok slot is
+      // David's to schedule, and the alert says so on its face.
+      slotManual[s.id] = slotPlatforms(s).includes("TikTok");
+    }
   }
   for (const c of ready || []) {
     // Home alerts stay uncluttered (David, Dec 6, 2026): clip and
@@ -1358,7 +1676,7 @@ async function renderHome() {
     // need David today still show below, regardless of date.
     const d = slotDates[c.slot_id];
     if (d !== todayISO() && d !== addDaysISO(1)) continue;
-    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
+    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}${slotManual[c.slot_id] ? " — MANUAL SCHEDULE" : ""}` });
   }
   const { data: openDecisions } = await supa
     .from("decisions").select("id, title, status, created_at").in("status", ["pending", "recorded"]);
@@ -1379,6 +1697,71 @@ async function renderHome() {
       </div>`).join("")
     : `<div class="empty">All clear. Nothing needs you right now.</div>`;
 
+  // The stored numbers, fetched once here: the winner spotlight and
+  // the graphs and Top Clips below all read the same rows.
+  const { data: nums } = await supa.from("live_numbers").select("*");
+
+  // Today at a Glance (David, Dec 7, 2026, Batch 6): today's whole
+  // slate in time order, right under the alerts: time, what it is,
+  // where it posts, the MANUAL SCHEDULE badge when it is David's,
+  // and where it stands. One look is the whole day. Tapping a row
+  // lands on that slot's card, the same deep link the alerts use.
+  const { data: todaySlots } = await supa
+    .from("slots").select("*, songs(title)")
+    .eq("slot_date", todayISO()).order("scheduled_at");
+  const todayClipMap = await clipsBySlot(todaySlots || []);
+  $("#home-glance").innerHTML = (todaySlots || []).length ? `
+    <h2 class="section-title">Today at a glance</h2>
+    <div class="card glance-card">
+      ${(todaySlots || []).map((s) => {
+        const clip = todayClipMap[s.id];
+        const manual = isManualSlot(slotPlatforms(s), s.slot_type, clip ? clip._conceptIdea : "");
+        const cs = clip ? conceptState(clip) : null;
+        const status = glanceStatus(s.status, clip ? clip.status : null, !!(cs && cs.actionable), manual);
+        return `
+      <div class="glance-row" data-goto="${clip ? "clips" : "calendar"}" data-goto-target="${clip ? `card-clip-${clip.id}` : `card-slot-${s.id}`}">
+        <span class="glance-time">${esc(s.time_label || "")}</span>
+        <span class="glance-name">${esc(slotTitle(s, clip))}<span class="glance-plat"> · ${esc(platformsLabel(s))}</span>${manual ? ` <span class="manual-badge">MANUAL SCHEDULE</span>` : ""}</span>
+        <span class="glance-status">${esc(status)}</span>
+      </div>`;
+      }).join("")}
+    </div>` : "";
+
+  // Posting streak (David, Dec 7, 2026, Batch 6): consecutive days
+  // where every planned slot reached posted, from the real slot
+  // history. Motivational only; nothing on Home acts on it.
+  const { data: allSlots } = await supa.from("slots").select("slot_date, status");
+  const streakDayMap = {};
+  for (const s of allSlots || []) {
+    if (s.status === "cancelled") continue;
+    const d = (streakDayMap[s.slot_date] = streakDayMap[s.slot_date] || { total: 0, posted: 0 });
+    d.total++;
+    if (s.status === "posted") d.posted++;
+  }
+  const streak = postingStreak(streakDayMap, todayISO());
+  $("#home-streak").innerHTML = streak.current > 0
+    ? `<div class="streak-badge">🔥 ${streak.current}-day streak — every slot posted${streak.best > streak.current ? `<span class="streak-best">Best: ${streak.best} days</span>` : ""}</div>`
+    : (streak.best > 0 ? `<div class="streak-badge">Best streak so far: ${streak.best} days — every slot posted</div>` : "");
+
+  // Yesterday's winner spotlight (David, Dec 7, 2026, Batch 6): the
+  // song the morning run picked as yesterday's TikTok winner, with
+  // the numbers that won it, because that same song is tonight's
+  // 8 PM cross-post. No pick recorded for yesterday, no card: the
+  // section hides rather than showing placeholder data.
+  const winner = collectWinner(nums, addDaysISO(-1));
+  $("#home-winner").innerHTML = winner ? `
+    <h2 class="section-title">Yesterday's winner</h2>
+    <div class="card winner-card">
+      <div class="winner-title">${esc(winner.title)}</div>
+      <div class="muted">${esc(winner.platform)} · tonight's 8 PM cross-post</div>
+      <div class="winner-nums">
+        ${winner.metrics["Views"] !== undefined ? `<span><strong>${Number(winner.metrics["Views"]).toLocaleString()}</strong> views</span>` : ""}
+        ${winner.metrics["Saves"] !== undefined ? `<span><strong>${Number(winner.metrics["Saves"]).toLocaleString()}</strong> saves</span>` : ""}
+        ${winner.metrics["Shares"] !== undefined ? `<span><strong>${Number(winner.metrics["Shares"]).toLocaleString()}</strong> shares</span>` : ""}
+        ${winner.metrics["Comments"] !== undefined ? `<span><strong>${Number(winner.metrics["Comments"]).toLocaleString()}</strong> comments</span>` : ""}
+      </div>
+    </div>` : "";
+
   // The last 7 days at a glance (David, Dec 6, 2026): the old platform
   // number cards changed every day and told him nothing at a glance,
   // so Home shows a bar graph instead: one bar per day for the last
@@ -1391,7 +1774,8 @@ async function renderHome() {
   // that platform alone in its own color. Swipe left and right to
   // move between TikTok, Instagram, Facebook, and YouTube. The
   // detailed numbers stay in Analytics, reached from More.
-  const { data: nums } = await supa.from("live_numbers").select("*");
+  // (nums was fetched once, above the glance: the same rows feed the
+  // winner spotlight, these graphs, and Top Clips.)
   // Seven days, not six (David, Dec 6, 2026, pending-changes package):
   // each platform's graph shows the LAST 7 DAYS, today and the six
   // before it, so there are always seven bars, the weekly picture.
@@ -1587,15 +1971,11 @@ async function renderHome() {
   // thumbnail opens that clip full size. A top post whose clip is
   // not in app storage gets a clean placeholder, never a broken
   // image.
-  const postByKey = {};
-  (nums || []).forEach((n) => {
-    (postByKey[n.platform] = postByKey[n.platform] || {})[n.metric] = n.value;
-  });
-  const homePosts = [];
-  Object.keys(postByKey).forEach((key) => {
-    const parsed = anaParsePostKey(key);
-    if (parsed) homePosts.push({ ...parsed, metrics: postByKey[key] });
-  });
+  // Batch 6 (Dec 7, 2026): Top Clips ranks from the permanent
+  // all-time record (collectPostRecords merges the newest-6 Post
+  // rows with the never-deleted AllTime rows), so a clip can no
+  // longer fall off the podium just because its Post row aged out.
+  const homePosts = collectPostRecords(nums);
   const topClips = homePosts
     .filter((p) => p.metrics["Views"] !== undefined)
     .sort((a, b) => (Number(b.metrics["Views"]) || 0) - (Number(a.metrics["Views"]) || 0))
@@ -1669,7 +2049,7 @@ async function clipCard(c) {
     .select("*, profiles(display_name)")
     .eq("card_type", "clip")
     .eq("card_id", c.id)
-    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
+    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit", "preapprove", "preapprove_clear"])
     .order("created_at", { ascending: false });
   const profs = await allProfiles();
   for (const a of acts || []) {
@@ -1677,12 +2057,24 @@ async function clipCard(c) {
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
     if (a.verb === "edit" || a.verb === "concept_edit") {
       (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: avatarOf(profs, a.actor_id) });
+      if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
+    }
+    // Pre-approval (Batch 6): newest action first, so the first
+    // preapprove / preapprove_clear row is the standing decision.
+    if ((a.verb === "preapprove" || a.verb === "preapprove_clear") && !c._preDecided) {
+      c._preDecided = true;
+      if (a.verb === "preapprove") {
+        c._preapprovedAt = a.created_at;
+        c._preapproveName = a.profiles?.display_name || "Someone";
+      } else {
+        c._preapproveClearAt = a.created_at;
+      }
     }
   }
   let slotRow = null;
   if (c.slot_id) {
     const { data: srow } = await supa
-      .from("slots").select("scheduled_at, status").eq("id", c.slot_id).maybeSingle();
+      .from("slots").select("scheduled_at, status, platform, slot_type, time_label, slot_date").eq("id", c.slot_id).maybeSingle();
     slotRow = srow || null;
   }
   let video = "";
@@ -1702,12 +2094,13 @@ async function clipCard(c) {
       <div class="row between">
         <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
       </div>
-      <div class="muted">${esc(c.songs?.title || "")}</div>
+      <div class="muted">${esc(c.songs?.title || "")}${slotRow ? manualBadge(slotRow, c) : ""}</div>
       ${statusBar(c, slotRow)}
       ${conceptSection(c, slotRow)}
       ${video}
       ${downloadRow(c)}
       ${copyRow(c)}
+      ${preapprovalRow(c)}
       ${c.status === "ready" && !pendingEdit(c) ? `
         <div class="row" style="margin-top:10px">
           <button class="ghost small icon-btn" data-edit="${c.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
@@ -3380,17 +3773,11 @@ async function renderFame() {
   }
   const dayForPost = (title) => dayByNorm[normClipTitle(title)] || null;
 
-  // Per-post records from the stored "Post · ..." rows, same shape
-  // Analytics reads.
-  const byKey = {};
-  (numbers || []).forEach((n) => {
-    (byKey[n.platform] = byKey[n.platform] || {})[n.metric] = n.value;
-  });
-  const posts = [];
-  Object.keys(byKey).forEach((key) => {
-    const parsed = anaParsePostKey(key);
-    if (parsed) posts.push({ ...parsed, metrics: byKey[key] });
-  });
+  // Per-post records from the permanent all-time record (Batch 6,
+  // Dec 7, 2026): the same merged Post + AllTime set Home's Top
+  // Clips reads, so the wall keeps records the newest-6 rotation
+  // has already deleted.
+  const posts = collectPostRecords(numbers);
   const num = (m, k) => Number(m[k]) || 0;
 
   const cards = [];
