@@ -1365,7 +1365,7 @@ html[data-theme="light"] .linklike { color: var(--accent); }
    Day gate, and the pre-approval row. */
 .manual-badge {
   display: inline-block;
-  background: #b3541e;
+  background: #7c3aed;
   color: #fff;
   font-size: 0.62rem;
   font-weight: 700;
