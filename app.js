@@ -1563,7 +1563,7 @@ document.addEventListener("change", async (e) => {
 
 // Verse of the Day gate (Batch 6, item 6): the first open of an app
 // day (the day starts at 5:00 AM) covers the app with today's verse
-// before Home. Tapping "I read it" logs a verse_read action for this
+// before Home. Tapping "Amen" logs a verse_read action for this
 // user and this app day, and only that tap unlocks the app; later
 // opens the same app day go straight in. The schedule lives in the
 // actions table (verb "verse", card_type "verse", body a JSON
@@ -1610,7 +1610,7 @@ function showVerseGate(iso, verse) {
       <div class="verse-gate-kicker">Verse of the Day</div>
       <div class="verse-gate-text">${esc(verse.text)}</div>
       <div class="verse-gate-ref">${esc(verse.ref)} · NIV</div>
-      <button class="verse-gate-btn" id="verse-gate-read" type="button">I read it</button>
+      <button class="verse-gate-btn" id="verse-gate-read" type="button">Amen</button>
       <div class="verse-gate-note">Take a moment with it first. The app opens when you mark it read.</div>
     </div>`;
   document.body.appendChild(el);

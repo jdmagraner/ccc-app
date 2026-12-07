@@ -505,7 +505,7 @@ test("verse gate: the app day starts at 5 AM and a verse always exists", "Dec 7 
   includes(app, "maybeShowVerseGate()", "the gate is never checked");
   includes(app, '"verse_read"', "marking the verse read does not log its action");
   includes(app, '"verse"', "the verse schedule is not read from the actions log");
-  includes(app, "I read it", "the gate's read button wording is gone");
+  includes(app, "Amen", "the gate's Amen button wording is gone");
   const b6 = batch6();
   assert(b6.appDayISO(new Date(2026, 11, 7, 4, 59)) === "2026-12-06", "4:59 AM still belongs to the previous app day");
   assert(b6.appDayISO(new Date(2026, 11, 7, 5, 0)) === "2026-12-07", "5:00 AM starts the new app day");
