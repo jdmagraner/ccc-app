@@ -678,10 +678,10 @@ async function logAction(verb, card_type, card_id, body) {
 }
 
 // ---------------------------------------------------------------------------
-// Slot cards (shared by Home and Calendar): status pill, linked clip
-// preview, and the Request clip/story button that starts Muse's loop.
+// Slot cards (shared by Home and Calendar): status pill, the concept
+// box, and the linked clip preview once the build lands.
 // ---------------------------------------------------------------------------
-const slotsCache = {}; // slot id -> slot row, for the request handler
+const slotsCache = {}; // slot id -> slot row
 const clipsCache = {}; // clip id -> clip row, for the copy buttons
 
 // Copy buttons (David, Dec 2, 2026): one tap copies the full caption
@@ -767,7 +767,12 @@ function displayPill(clip, slot) {
 const STAGES = ["Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"];
 
 function stageIndex(clip, slot) {
-  if (!clip) return -1; // planned slot: the bar shows, nothing lit
+  // Planned slot, no clip yet: the starting stage IS Concept review
+  // (David, Dec 7, 2026, late: "the starting stage of the clip cards
+  // should be Concept review with the concept summary or idea"), so
+  // the first stage lights and the concept box below carries the
+  // summary he approves before anything is built.
+  if (!clip) return 0;
   if (clip.status === "posted") return 5;
   // A clip can never outrun its concept (David, Dec 7, 2026).
   if (conceptBlocksClip(clip, slot)) return 0;
@@ -1239,15 +1244,16 @@ function slotCard(s, clip) {
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
       </div>
-      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
+      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.status === "planned" || s.status === "requested" ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
       ${clip ? conceptSection(clip, s) : ""}
       ${clip?._signedUrl && !conceptBlocksClip(clip, s) ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
       ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? copyRow(clip) : ""}
-      ${!clip && s.status === "planned" ? `
-        <div class="row" style="margin-top:10px">
-          <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
+      ${!clip ? `
+        <div class="copy-box">
+          <div class="row between copy-head"><strong>Concept</strong><span class="pill pill-ready">Concept review</span></div>
+          <div class="copy-line">The concept summary for this ${s.slot_type === "story" ? "story" : "post"} belongs here, so the idea can be approved before any media or final copy is made.</div>
         </div>` : ""}
       ${clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, s) ? `
         <div class="row" style="margin-top:10px">
@@ -1257,35 +1263,11 @@ function slotCard(s, clip) {
     </div>`;
 }
 
-// Request clip/story: create the clip row, flip the slot to 'requested',
-// and log the pick. The ccc-app-watch job on Muse's side picks it up,
-// acks it, and starts the build.
-document.addEventListener("click", async (e) => {
-  const req = e.target.closest("[data-request]");
-  if (!req) return;
-  const s = slotsCache[req.dataset.request];
-  if (!s || s.status !== "planned") return;
-  // Guard: never create a second clip for a slot that already has one.
-  // The button is hidden when a clip exists, but if a stale render still
-  // shows it, a tap must not reset the card or duplicate the request.
-  const { data: existing } = await supa.from("clips").select("id").eq("slot_id", s.id).limit(1);
-  if (existing && existing.length) { renderTab(currentTab); return; }
-  req.disabled = true;
-  const songName = s.songs?.title || "Story";
-  const title = `${songName} — ${s.slot_date} ${s.time_label || ""}`.trim();
-  const { error } = await supa.from("clips").insert({
-    slot_id: s.id,
-    song_id: s.song_id ?? null,
-    title,
-    status: "requested",
-    created_by: session.user.id,
-  });
-  if (error) { req.disabled = false; return; }
-  await supa.from("slots").update({ status: "requested" }).eq("id", s.id);
-  await logAction("pick", "slot", s.id,
-    `${s.slot_type === "story" ? "Request story" : "Request clip"}: ${s.slot_date} ${s.time_label || ""} ${songName}`);
-  renderTab(currentTab);
-});
+// There is no Request button anymore (David, Dec 7, 2026, late):
+// cards are born at Concept review with their concept summary on
+// them, placed by Muse when the slot is planned. David approves
+// the idea, the card moves to Building, and the finished media and
+// final copy come back on the same card for their own approval.
 
 // ---------------------------------------------------------------------------
 // Home: the overview. Alerts and numbers up top, then three tile

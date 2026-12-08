@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-07-cards-start-at-concept", title: "Cards now start at Concept review, with the idea on the card", date: "Dec 7, 2026",
+    body: "The red Request button is gone from planned cards. A planned card now opens at its starting stage, Concept review, with a Concept box on it: the summary of the post or story, so the idea is clear before anything is built. Approving the concept moves the card to Building, and the finished media and final copy come back on the same card for their own approval, then scheduling and posting work like usual." },
   { id: "2026-12-07-no-concept-request", title: "No more requesting a concept, and Deck now shows three days", date: "Dec 7, 2026",
     body: "The Concept requested step is gone. Cards are planned with their concept already on them, so the first stage is Concept review with the concept copy and its Approve, Decline, and Edit buttons, ready the moment you open the card. The stages now run: Concept review, Building, Clip review, Approved, Scheduled, Posted. A clip still can never show ahead of its approved concept. Deck also grew a day: it now shows today, tomorrow, and the day after, so three days of cards are workable at a time. Calendar cards work the same way, planned with the concept already in the card." },
   { id: "2026-12-07-manual-badge-platform", title: "The purple badge now names the platform when only one leg is yours", date: "Dec 7, 2026",

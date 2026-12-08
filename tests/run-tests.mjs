@@ -49,9 +49,11 @@ test("no merge-conflict markers", "a stray marker in a hand-uploaded file would 
   }
 });
 
-test("Request clip button only on planned slots with no clip", "Dec 4 (v-07): the button rendered on a card that already had a clip and tapping it reset Crater after its concept approval", () => {
-  includes(app, '!clip && s.status === "planned"', "render guard for the Request button is gone or changed");
-  includes(app, 'if (!s || s.status !== "planned") return;', "tap-handler guard for clip requests is gone or changed");
+test("no Request button: cards start at Concept review with the concept box", "Dec 7 late (David): 'I can't tell what I am requesting. The starting stage of the clip cards should be Concept review with the concept summary or idea.' The Request clip/story button and its handler are removed; a planned card shows the Concept box from the start", () => {
+  excludes(app, "data-request", "the Request button came back");
+  excludes(app, "Request story", "the Request story button came back");
+  excludes(app, "Request clip", "the Request clip button came back");
+  includes(app, "The concept summary for this", "planned cards no longer carry the concept box");
 });
 
 test("reactions: double-tap opens the picker, no press-and-hold", "Dec 4 (v-21): David asked for one simple gesture; the press-and-hold picker and double-tap-like were both removed on purpose", () => {
@@ -563,7 +565,7 @@ test("workflow order: a clip can never outrun its concept", "Dec 7 (David, workf
   assert(stageIndex(inReview, story) === 2, "approved concept + ready clip must read Clip review");
   const requested = { status: "requested" };
   assert(stageIndex(requested, story) === 0, "a fresh card must read Concept review, its concept rides with it");
-  assert(stageIndex(null, story) === -1, "a planned slot must light nothing");
+  assert(stageIndex(null, story) === 0, "a planned slot starts at Concept review, its starting stage");
   const xpost = { slot_type: "post", platform: "Instagram / Facebook / YouTube" };
   const winner = { status: "ready", caption: "x", _conceptIdea: "THE WINNER", storage_path: "a/b.mp4" };
   assert(conceptBlocksClip(winner, xpost) === false, "winner cross-posts are exempt: winning is the approval");
