@@ -520,6 +520,41 @@ test("verse gate: the app day starts at 5 AM and a verse always exists", "Dec 7 
   includes(css, ".verse-gate {", "verse gate styling missing");
 });
 
+test("workflow order: a clip can never outrun its concept", "Dec 7 (David, workflow fix): on the 8:15 PM pointer card the clip showed ready before its concept was approved. The order is fixed: planned (nothing lit), Concept requested, Concept review (concept copy only, no clip), Building, Clip review, Approved, Scheduled, Posted — and only the right buttons exist at each stage", () => {
+  includes(app, "function conceptBlocksClip(c, slot)", "the concept gate is gone");
+  includes(app, "if (conceptBlocksClip(clip, slot)) return 1;", "stageIndex no longer caps at Concept review");
+  includes(app, "${statusBar(clip || null, s)}", "planned slots no longer show the empty progress bar");
+  // Exercise the real functions lifted out of app.js.
+  const grab = (name) => {
+    const m = app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
+    assert(m, `could not extract ${name}`);
+    return m[0];
+  };
+  const factory = new Function(`
+    ${grab("slotPlatforms")}
+    ${grab("isCrossPost")}
+    ${grab("conceptState")}
+    ${grab("conceptBlocksClip")}
+    ${grab("stageIndex")}
+    return { stageIndex, conceptBlocksClip };`);
+  const { stageIndex, conceptBlocksClip } = factory();
+  const story = { slot_type: "story", platform: "Instagram / Facebook" };
+  const pending = { status: "ready", caption: "x", _conceptIdea: "idea", storage_path: "a/b.mp4" };
+  assert(conceptBlocksClip(pending, story) === true, "an unapproved concept must block the clip");
+  assert(stageIndex(pending, story) === 1, "a ready file with an unapproved concept must still read Concept review");
+  const approved = { status: "building", caption: "x", _conceptIdea: "idea", _conceptVerb: "concept_approve" };
+  assert(stageIndex(approved, story) === 2, "concept approved + building must read Building");
+  const inReview = { status: "ready", caption: "x", _conceptIdea: "idea", _conceptVerb: "concept_approve", storage_path: "a/b.mp4" };
+  assert(stageIndex(inReview, story) === 3, "approved concept + ready clip must read Clip review");
+  const requested = { status: "requested" };
+  assert(stageIndex(requested, story) === 0, "a fresh request must read Concept requested");
+  assert(stageIndex(null, story) === -1, "a planned slot must light nothing");
+  const xpost = { slot_type: "post", platform: "Instagram / Facebook / YouTube" };
+  const winner = { status: "ready", caption: "x", _conceptIdea: "THE WINNER", storage_path: "a/b.mp4" };
+  assert(conceptBlocksClip(winner, xpost) === false, "winner cross-posts are exempt: winning is the approval");
+  assert(stageIndex(winner, xpost) === 3, "a winner cross-post at ready must read Clip review");
+});
+
 test("pre-approval checkbox is removed from clip cards", "Dec 7 (later, David's direction): the Batch 6 checkbox could not waive the platforms' own permission prompts (Facebook still popped its Allow card), so David had it removed from the cards entirely", () => {
   excludes(app, "preapprovalRow", "the pre-approval row came back");
   excludes(app, "data-preapprove", "the pre-approval checkbox came back");

@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-07-workflow-order", title: "Card workflow fixed: a clip can never outrun its concept", date: "Dec 7, 2026",
+    body: "The stages now move in order, every time. A planned slot shows the progress bar with nothing lit and no copy or clip yet. Requesting lights Concept requested, still no copy and no clip. When the concept lands, the card reads Concept review with just the concept copy and its Approve, Decline, and Edit buttons. Approving the concept moves it to Building, still no clip shown. Only when the finished clip lands does the card read Clip review, with the clip, its download, and the approve tap. A file that gets built early now waits out of sight until its concept is approved, so a card can never show a ready clip ahead of its concept again. Winner cross-posts are the one exception, because winning the day is their approval." },
   { id: "2026-12-07-preapprove-removed", title: "The pre-approval checkbox is gone from clip cards", date: "Dec 7, 2026",
     body: "The checkbox that landed this morning is removed. It could not do the job it promised: the platforms still show their own permission prompts when a post goes out (Facebook's Allow card still appeared), so the checkmark gave a false sense that everything was cleared. Approved and ready in the app is still the go-ahead Muse runs on; the checkbox is simply gone so nobody relies on it." },
   { id: "2026-12-07-batch-6", title: "A verse to start the day, your whole day at a glance, and Top Clips fixed for good", date: "Dec 7, 2026",

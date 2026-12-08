@@ -767,10 +767,12 @@ function displayPill(clip, slot) {
 const STAGES = ["Concept requested", "Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"];
 
 function stageIndex(clip, slot) {
-  if (!clip) return -1;
+  if (!clip) return -1; // planned slot: the bar shows, nothing lit
+  if (clip.status === "posted") return 6;
+  // A clip can never outrun its concept (David, Dec 7, 2026).
+  if (conceptBlocksClip(clip, slot)) return 1;
   const cs = conceptState(clip);
   switch (clip.status) {
-    case "posted": return 6;
     case "scheduled": return 5;
     case "approved": return 4;
     case "ready": return 3;
@@ -780,7 +782,9 @@ function stageIndex(clip, slot) {
       const t = slot && slot.scheduled_at ? new Date(slot.scheduled_at).getTime() : 0;
       return t && t > Date.now() ? 0 : 2;
     }
-    default: return 0; // requested
+    default: // requested
+      if (!cs) return 0;
+      return clip._conceptVerb === "concept_approve" ? 2 : 1;
   }
 }
 
@@ -792,14 +796,14 @@ function statusBar(clip, slot) {
     // a button. He taps it right after scheduling in TikTok Studio and
     // the app registers the clip as scheduled; Muse then verifies the
     // post went live at its slot time and moves it to Posted.
-    if (i === 5 && clip.status === "approved") {
+    if (i === 5 && clip && clip.status === "approved") {
       return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once you have scheduled this post yourself">Scheduled</button>`;
     }
     // Approve from the status bar (David, Dec 3, 2026): the big Approve
     // button is gone; tapping the Approved stage on a clip in review
     // approves it, the same pattern as the Scheduled tap. While an
     // edit is pending (rebuilding), the stage stays a plain label.
-    if (i === 4 && clip.status === "ready" && !pendingEdit(clip)) {
+    if (i === 4 && clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, slot)) {
       return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this clip">Approved</button>`;
     }
     return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
@@ -1084,6 +1088,22 @@ function conceptState(c) {
   }
 }
 
+// The workflow-order gate (David, Dec 7, 2026, "fix it once and for
+// all"): a card moves in order — planned, Concept requested, Concept
+// review, Building, Clip review, Approved, Scheduled, Posted — and a
+// clip file that lands early can NEVER outrun its concept. While a
+// concept is still awaiting approval, the card stays at Concept
+// review: no stage past it lights, and no clip, download, or copy
+// shows, even if a file already sits in storage. Winner cross-posts
+// are the one exception: winning the day IS their approval (David,
+// Dec 7, 2026), so their concept never gates the clip.
+function conceptBlocksClip(c, slot) {
+  const cs = conceptState(c);
+  if (!cs || !cs.actionable) return false;
+  if (slot && slot.slot_type !== "story" && isCrossPost(slot)) return false;
+  return true;
+}
+
 function conceptSection(c, slot) {
   // Posted cards stay clean: the concept did its job before the build.
   if (c.status === "posted") return "";
@@ -1216,16 +1236,16 @@ function slotCard(s, clip) {
         ${talkButton("slot", s.id, name)}
       </div>
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${statusPill(s.status)}`}</div>
-      ${clip ? statusBar(clip, s) : ""}
+      ${statusBar(clip || null, s)}
       ${clip ? conceptSection(clip, s) : ""}
-      ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
-      ${clip ? downloadRow(clip) : ""}
-      ${clip ? copyRow(clip) : ""}
+      ${clip?._signedUrl && !conceptBlocksClip(clip, s) ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
+      ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
+      ${clip && !conceptBlocksClip(clip, s) ? copyRow(clip) : ""}
       ${!clip && s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
         </div>` : ""}
-      ${clip && clip.status === "ready" && !pendingEdit(clip) ? `
+      ${clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, s) ? `
         <div class="row" style="margin-top:10px">
           <button class="ghost small icon-btn" data-edit="${clip.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         </div>
@@ -2028,10 +2048,10 @@ async function clipCard(c) {
       <div class="muted">${esc(c.songs?.title || "")}${slotRow ? manualBadge(slotRow, c) : ""}</div>
       ${statusBar(c, slotRow)}
       ${conceptSection(c, slotRow)}
-      ${video}
-      ${downloadRow(c)}
-      ${copyRow(c)}
-      ${c.status === "ready" && !pendingEdit(c) ? `
+      ${conceptBlocksClip(c, slotRow) ? "" : video}
+      ${conceptBlocksClip(c, slotRow) ? "" : downloadRow(c)}
+      ${conceptBlocksClip(c, slotRow) ? "" : copyRow(c)}
+      ${c.status === "ready" && !pendingEdit(c) && !conceptBlocksClip(c, slotRow) ? `
         <div class="row" style="margin-top:10px">
           <button class="ghost small icon-btn" data-edit="${c.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         </div>
