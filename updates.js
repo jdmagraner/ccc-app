@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-07-manual-badge-platform", title: "The purple badge now names the platform when only one leg is yours", date: "Dec 7, 2026",
+    body: "When a card is yours to post on every platform it still just says MANUAL SCHEDULE. But when only one leg of a multi-platform post is yours, the purple badge now says so, for example MANUAL SCHEDULE \u2014 INSTAGRAM ONLY on a winner cross-post where David hand-posts Instagram and Muse runs Facebook and YouTube. The concept flags which leg is his, and the badge follows it, so there is no guessing about which parts are waiting on him." },
   { id: "2026-12-07-workflow-order", title: "Card workflow fixed: a clip can never outrun its concept", date: "Dec 7, 2026",
     body: "The stages now move in order, every time. A planned slot shows the progress bar with nothing lit and no copy or clip yet. Requesting lights Concept requested, still no copy and no clip. When the concept lands, the card reads Concept review with just the concept copy and its Approve, Decline, and Edit buttons. Approving the concept moves it to Building, still no clip shown. Only when the finished clip lands does the card read Clip review, with the clip, its download, and the approve tap. A file that gets built early now waits out of sight until its concept is approved, so a card can never show a ready clip ahead of its concept again. Winner cross-posts are the one exception, because winning the day is their approval." },
   { id: "2026-12-07-preapprove-removed", title: "The pre-approval checkbox is gone from clip cards", date: "Dec 7, 2026",

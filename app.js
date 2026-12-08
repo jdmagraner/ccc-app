@@ -1422,11 +1422,37 @@ function isManualSlot(platforms, slotType, conceptIdea) {
   if ((platforms || []).includes("TikTok")) return true;
   const idea = String(conceptIdea || "");
   if (/\bmanual schedule\b/i.test(idea) || /(^|\n)\s*manual\b/i.test(idea)) return true;
+  if (/you post this one/i.test(idea)) return true;
   if (slotType === "story") {
     const m = idea.match(/sound\s*:\s*([^\n]+)/i);
     if (m && !/^\s*(none|no sound|silent)\b/i.test(m[1])) return true;
   }
   return false;
+}
+
+// Which legs of a slot are David's own to post (David, Dec 7, 2026):
+// a card can be manual for only ONE platform, like tonight's winner
+// cross-post, where David hand-posts Instagram and Muse runs
+// Facebook and YouTube. The concept flags it either with a MANUAL
+// line naming the platform ("MANUAL SCHEDULE: David posts the
+// Instagram leg") or with the "YOU POST THIS ONE" opener naming it.
+// Returns the manual platforms out of the slot's platforms, in slot
+// order; every platform back means the whole slot is David's, and an
+// empty list means none of it is.
+function manualLegs(platforms, slotType, conceptIdea) {
+  const plats = platforms || [];
+  if (!isManualSlot(plats, slotType, conceptIdea)) return [];
+  const idea = String(conceptIdea || "");
+  const named = [];
+  for (const line of idea.split("\n")) {
+    if (/^\s*manual\b/i.test(line) || /you post this one/i.test(line)) {
+      for (const name of ["Instagram", "Facebook", "YouTube", "TikTok"]) {
+        if (line.toLowerCase().includes(name.toLowerCase()) && plats.includes(name) && !named.includes(name)) named.push(name);
+      }
+    }
+  }
+  if (!named.length) return plats.slice();
+  return plats.filter((pl) => named.includes(pl));
 }
 
 // One truthful status line for a Today at a Glance row, from the slot
@@ -1519,8 +1545,11 @@ function verseForDay(schedule, iso) {
 // David posts himself, on Deck and Calendar cards and in the glance.
 function manualBadge(s, clip) {
   if (!s) return "";
-  return isManualSlot(slotPlatforms(s), s.slot_type, clip ? clip._conceptIdea : "")
-    ? ` <span class="manual-badge">MANUAL SCHEDULE</span>` : "";
+  const plats = slotPlatforms(s);
+  const legs = manualLegs(plats, s.slot_type, clip ? clip._conceptIdea : "");
+  if (!legs.length) return "";
+  if (legs.length >= plats.length) return ` <span class="manual-badge">MANUAL SCHEDULE</span>`;
+  return ` <span class="manual-badge">MANUAL SCHEDULE \u2014 ${legs.join(" / ").toUpperCase()} ONLY</span>`;
 }
 
 // Verse of the Day gate (Batch 6, item 6): the first open of an app

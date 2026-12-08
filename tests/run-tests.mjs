@@ -425,7 +425,7 @@ test("home alerts write dates as Mon-Dec 07 @7:30 AM", "Dec 6 (Batch 5): the Hom
 function batch6() {
   const m = app.match(/\/\/ BATCH6-PURE-BEGIN([\s\S]*?)\/\/ BATCH6-PURE-END/);
   assert(m, "could not extract the Batch 6 pure block");
-  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, glanceStatus, appDayISO, postingStreak, verseForDay, FALLBACK_VERSES };`)();
+  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, manualLegs, glanceStatus, appDayISO, postingStreak, verseForDay, FALLBACK_VERSES };`)();
 }
 
 test("top clips and wall of fame rank from the permanent all-time record", "Dec 7 (Batch 6): Top Clips ranked only the newest 6 stored Post rows; when Home Is Her Name's 103-view TikTok row aged out and was deleted, it fell off the podium. The AllTime rows never age out and both Home and the Wall of Fame now merge them in", () => {
@@ -454,6 +454,16 @@ test("manual schedule badge marks David's cards only", "Dec 7 (Batch 6): David a
   assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: \"Gratitude\" by Brandon Lake, attach in the app") === true, "a story naming a platform sound must be manual");
   assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight") === true, "an explicit MANUAL flag must mark the card");
   assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "Winner cross-post") === false, "a plain cross-post stays Muse's");
+  // Platform-specific legs (David, Dec 7, 2026): when only one leg of a
+  // cross-post is his, the purple badge must say which one.
+  includes(app, "function manualLegs(platforms, slotType, conceptIdea)", "the manual-legs resolver is gone");
+  includes(app, "MANUAL SCHEDULE \\u2014 ", "the badge no longer names the manual platform");
+  const xp = ["Instagram", "Facebook", "YouTube"];
+  assert(JSON.stringify(b6.manualLegs(xp, "post", "YOU POST THIS ONE \u2014 Instagram tonight is David's hand-post test.")) === '["Instagram"]', "tonight's cross-post must resolve to Instagram only");
+  assert(JSON.stringify(b6.manualLegs(xp, "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight")) === '["Instagram"]', "a MANUAL line naming Instagram must resolve to Instagram only");
+  assert(JSON.stringify(b6.manualLegs(xp, "post", "Winner cross-post")) === "[]", "a plain cross-post has no manual legs");
+  assert(JSON.stringify(b6.manualLegs(["TikTok"], "post", "")) === '["TikTok"]', "a TikTok card is fully manual");
+  assert(JSON.stringify(b6.manualLegs(["Instagram", "Facebook"], "story", "SOUND: none")) === "[]", "a no-sound story has no manual legs");
 });
 
 test("today at a glance renders today's slate with truthful statuses", "Dec 7 (Batch 6): David wanted the whole day in one look on Home, time order, with where each thing stands, tapping a row landing on its card", () => {
