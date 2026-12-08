@@ -68,9 +68,14 @@ test("clip thumbnails derive from the storage path", "Dec 4 (v-01): cards showed
   includes(app, 'replace(/\\.mp4$/i, "_thumb.jpg")', "thumbnail path derivation changed");
 });
 
-test("status bar carries the seven true stages", "Dec 3: cards claimed states the workflow was not in; the stage list is the contract", () => {
-  includes(app, 'const STAGES = ["Concept requested", "Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"]',
+test("status bar carries the six true stages", "Dec 3: cards claimed states the workflow was not in; the stage list is the contract. Dec 7 late (David): the Concept requested step is removed, cards are planned with the concept already on them, so Concept review is the first stage", () => {
+  includes(app, 'const STAGES = ["Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"]',
     "the stage list changed; if that is deliberate, update this test in the same commit");
+  excludes(app, '"Concept requested"', "the removed Concept requested stage came back");
+});
+
+test("deck shows three days", "Dec 7 late (David): Deck gains a day, three days of cards workable at a time", () => {
+  includes(app, "const days = [todayISO(), addDaysISO(1), addDaysISO(2)];", "Deck no longer spans three days");
 });
 
 test("push notifications carry their target card", "Dec 4 (v-10): 'every notification should take me to the right card' (David)", () => {
@@ -530,9 +535,9 @@ test("verse gate: the app day starts at 5 AM and a verse always exists", "Dec 7 
   includes(css, ".verse-gate {", "verse gate styling missing");
 });
 
-test("workflow order: a clip can never outrun its concept", "Dec 7 (David, workflow fix): on the 8:15 PM pointer card the clip showed ready before its concept was approved. The order is fixed: planned (nothing lit), Concept requested, Concept review (concept copy only, no clip), Building, Clip review, Approved, Scheduled, Posted — and only the right buttons exist at each stage", () => {
+test("workflow order: a clip can never outrun its concept", "Dec 7 (David, workflow fix): on the 8:15 PM pointer card the clip showed ready before its concept was approved. The order is fixed: planned with the concept already on the card, Concept review (concept copy only, no clip), Building, Clip review, Approved, Scheduled, Posted — and only the right buttons exist at each stage. Dec 7 late: the Concept requested step was removed entirely", () => {
   includes(app, "function conceptBlocksClip(c, slot)", "the concept gate is gone");
-  includes(app, "if (conceptBlocksClip(clip, slot)) return 1;", "stageIndex no longer caps at Concept review");
+  includes(app, "if (conceptBlocksClip(clip, slot)) return 0;", "stageIndex no longer caps at Concept review");
   includes(app, "${statusBar(clip || null, s)}", "planned slots no longer show the empty progress bar");
   // Exercise the real functions lifted out of app.js.
   const grab = (name) => {
@@ -551,18 +556,18 @@ test("workflow order: a clip can never outrun its concept", "Dec 7 (David, workf
   const story = { slot_type: "story", platform: "Instagram / Facebook" };
   const pending = { status: "ready", caption: "x", _conceptIdea: "idea", storage_path: "a/b.mp4" };
   assert(conceptBlocksClip(pending, story) === true, "an unapproved concept must block the clip");
-  assert(stageIndex(pending, story) === 1, "a ready file with an unapproved concept must still read Concept review");
+  assert(stageIndex(pending, story) === 0, "a ready file with an unapproved concept must still read Concept review");
   const approved = { status: "building", caption: "x", _conceptIdea: "idea", _conceptVerb: "concept_approve" };
-  assert(stageIndex(approved, story) === 2, "concept approved + building must read Building");
+  assert(stageIndex(approved, story) === 1, "concept approved + building must read Building");
   const inReview = { status: "ready", caption: "x", _conceptIdea: "idea", _conceptVerb: "concept_approve", storage_path: "a/b.mp4" };
-  assert(stageIndex(inReview, story) === 3, "approved concept + ready clip must read Clip review");
+  assert(stageIndex(inReview, story) === 2, "approved concept + ready clip must read Clip review");
   const requested = { status: "requested" };
-  assert(stageIndex(requested, story) === 0, "a fresh request must read Concept requested");
+  assert(stageIndex(requested, story) === 0, "a fresh card must read Concept review, its concept rides with it");
   assert(stageIndex(null, story) === -1, "a planned slot must light nothing");
   const xpost = { slot_type: "post", platform: "Instagram / Facebook / YouTube" };
   const winner = { status: "ready", caption: "x", _conceptIdea: "THE WINNER", storage_path: "a/b.mp4" };
   assert(conceptBlocksClip(winner, xpost) === false, "winner cross-posts are exempt: winning is the approval");
-  assert(stageIndex(winner, xpost) === 3, "a winner cross-post at ready must read Clip review");
+  assert(stageIndex(winner, xpost) === 2, "a winner cross-post at ready must read Clip review");
 });
 
 test("pre-approval checkbox is removed from clip cards", "Dec 7 (later, David's direction): the Batch 6 checkbox could not waive the platforms' own permission prompts (Facebook still popped its Allow card), so David had it removed from the cards entirely", () => {

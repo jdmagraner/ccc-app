@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-07-no-concept-request", title: "No more requesting a concept, and Deck now shows three days", date: "Dec 7, 2026",
+    body: "The Concept requested step is gone. Cards are planned with their concept already on them, so the first stage is Concept review with the concept copy and its Approve, Decline, and Edit buttons, ready the moment you open the card. The stages now run: Concept review, Building, Clip review, Approved, Scheduled, Posted. A clip still can never show ahead of its approved concept. Deck also grew a day: it now shows today, tomorrow, and the day after, so three days of cards are workable at a time. Calendar cards work the same way, planned with the concept already in the card." },
   { id: "2026-12-07-manual-badge-platform", title: "The purple badge now names the platform when only one leg is yours", date: "Dec 7, 2026",
     body: "When a card is yours to post on every platform it still just says MANUAL SCHEDULE. But when only one leg of a multi-platform post is yours, the purple badge now says so, for example MANUAL SCHEDULE \u2014 INSTAGRAM ONLY on a winner cross-post where David hand-posts Instagram and Muse runs Facebook and YouTube. The concept flags which leg is his, and the badge follows it, so there is no guessing about which parts are waiting on him." },
   { id: "2026-12-07-workflow-order", title: "Card workflow fixed: a clip can never outrun its concept", date: "Dec 7, 2026",

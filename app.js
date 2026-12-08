@@ -764,27 +764,28 @@ function displayPill(clip, slot) {
 // every stage of the pipeline as a pill in a row. The current stage and
 // everything before it are lit in full color; the stages still ahead
 // are dimmed but readable, so the next step is always visible.
-const STAGES = ["Concept requested", "Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"];
+const STAGES = ["Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"];
 
 function stageIndex(clip, slot) {
   if (!clip) return -1; // planned slot: the bar shows, nothing lit
-  if (clip.status === "posted") return 6;
+  if (clip.status === "posted") return 5;
   // A clip can never outrun its concept (David, Dec 7, 2026).
-  if (conceptBlocksClip(clip, slot)) return 1;
+  if (conceptBlocksClip(clip, slot)) return 0;
   const cs = conceptState(clip);
   switch (clip.status) {
-    case "scheduled": return 5;
-    case "approved": return 4;
-    case "ready": return 3;
-    case "declined": return clip._conceptVerb === "concept_decline" ? 1 : 3;
+    case "scheduled": return 4;
+    case "approved": return 3;
+    case "ready": return 2;
+    case "declined": return clip._conceptVerb === "concept_decline" ? 0 : 2;
     case "building": {
-      if (cs) return clip._conceptVerb === "concept_approve" ? 2 : 1;
-      const t = slot && slot.scheduled_at ? new Date(slot.scheduled_at).getTime() : 0;
-      return t && t > Date.now() ? 0 : 2;
+      if (cs) return clip._conceptVerb === "concept_approve" ? 1 : 0;
+      return 1;
     }
-    default: // requested
+    default: // requested: the concept rides with the card from the
+      // start now (David, Dec 7, 2026, late), so a fresh card already
+      // sits at Concept review, ready for his approval tap.
       if (!cs) return 0;
-      return clip._conceptVerb === "concept_approve" ? 2 : 1;
+      return clip._conceptVerb === "concept_approve" ? 1 : 0;
   }
 }
 
@@ -796,14 +797,14 @@ function statusBar(clip, slot) {
     // a button. He taps it right after scheduling in TikTok Studio and
     // the app registers the clip as scheduled; Muse then verifies the
     // post went live at its slot time and moves it to Posted.
-    if (i === 5 && clip && clip.status === "approved") {
+    if (i === 4 && clip && clip.status === "approved") {
       return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once you have scheduled this post yourself">Scheduled</button>`;
     }
     // Approve from the status bar (David, Dec 3, 2026): the big Approve
     // button is gone; tapping the Approved stage on a clip in review
     // approves it, the same pattern as the Scheduled tap. While an
     // edit is pending (rebuilding), the stage stays a plain label.
-    if (i === 4 && clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, slot)) {
+    if (i === 3 && clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, slot)) {
       return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this clip">Approved</button>`;
     }
     return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
@@ -1089,8 +1090,11 @@ function conceptState(c) {
 }
 
 // The workflow-order gate (David, Dec 7, 2026, "fix it once and for
-// all"): a card moves in order — planned, Concept requested, Concept
-// review, Building, Clip review, Approved, Scheduled, Posted — and a
+// all"; simplified the same night: the request-a-concept step is
+// gone, the concept rides with the card from the moment it is
+// planned): a card moves in order — planned with its concept already
+// on it, Concept review, Building, Clip review, Approved, Scheduled,
+// Posted — and a
 // clip file that lands early can NEVER outrun its concept. While a
 // concept is still awaiting approval, the card stays at Concept
 // review: no stage past it lights, and no clip, download, or copy
@@ -1463,7 +1467,7 @@ function glanceStatus(slotStatus, clipStatus, conceptActionable, manual) {
   if (!clipStatus) return slotStatus === "requested" ? "Requested" : "Planned";
   if (conceptActionable) return "Concept review";
   switch (clipStatus) {
-    case "requested": return "Concept requested";
+    case "requested": return "Concept review";
     case "building": return "Building";
     case "ready": return "Clip review";
     case "approved": return manual ? "Waiting on David" : "Approved";
@@ -2454,7 +2458,7 @@ async function renderClips() {
       ? "Priority order: one column, the next clip that needs you is on top, by day and stage. Posted clips drop off this list. Work straight down."
       : tasksMode === "outreach"
         ? "Just the outreach. Work straight down: mark one done and it clears out, the next one is right there."
-        : "Swipe sideways: today and tomorrow. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
+        : "Swipe sideways: today, tomorrow, and the day after. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
     <div class="row" style="gap:8px; margin-bottom:12px">
       <div class="mode-wrap"><button class="${tasksMode === "clips" ? "primary" : "ghost"}" id="mode-clips">Clips</button><span class="mode-badge" id="badge-clips" hidden></span></div>
       <div class="mode-wrap"><button class="${tasksMode === "outreach" ? "primary" : "ghost"}" id="mode-outreach">Outreach</button><span class="mode-badge" id="badge-outreach" hidden></span></div>
@@ -2463,7 +2467,7 @@ async function renderClips() {
     <div id="clip-days"${tasksMode === "clips" ? ` class="swipe"` : ""}></div>
     <div id="task-outreach"></div>`;
 
-  const days = [todayISO(), addDaysISO(1)];
+  const days = [todayISO(), addDaysISO(1), addDaysISO(2)];
   const { data: slots } = await supa
     .from("slots")
     .select("*, songs(title)")
@@ -2473,7 +2477,7 @@ async function renderClips() {
 
   // Button badges (David, Dec 5, 2026): simple names, Clips /
   // Outreach / Priority, each with a phone-style number bubble
-  // showing how much is pending. Clips counts today+tomorrow slots
+  // showing how much is pending. Clips counts the three Deck days' slots
   // not yet posted; Priority counts the ones waiting on David next
   // (review/approval, or approved and ready to schedule); Outreach
   // counts open outreach items (set below, once that section loads).
@@ -2501,7 +2505,7 @@ async function renderClips() {
       ? items.map(({ s, clip, reason }) => `
         <div class="muted" style="margin:16px 0 6px">${esc(dayLabel(s.slot_date, days.indexOf(s.slot_date)))} · ${esc(reason)}</div>
         ${slotCard(s, clip)}`).join("")
-      : `<div class="empty">All caught up. Everything for today and tomorrow is posted &#10003;</div>`;
+      : `<div class="empty">All caught up. Everything for the next three days is posted &#10003;</div>`;
   } else if (tasksMode === "clips") {
   $("#clip-days").innerHTML = days.map((iso, i) => {
     const day = (slots || []).filter((s) => s.slot_date === iso);
@@ -2523,8 +2527,10 @@ async function renderClips() {
   }).join("");
   }
 
-  // Tasks shows ONLY today and tomorrow (David, Dec 4, 2026): clips
-  // further out live on the Calendar weekly view, not here.
+  // Tasks shows three days (David, Dec 4, 2026: today and tomorrow;
+  // Dec 7, 2026, late: one more day added, so three days of cards
+  // are workable at a time): clips further out live on the Calendar
+  // weekly view, not here.
 
   // Top buttons (David, Dec 4, 2026): the three Tasks modes,
   // Mode buttons (David, Dec 4, 2026): Clips, Outreach, Priority
@@ -2757,7 +2763,7 @@ document.addEventListener("click", async (e) => {
 // title, and style when known. BELOW the summary, the full seven
 // days of the selected week appear as full cards in the same design
 // as Tasks (slotCard), in the same kind of sideways swipe: where
-// Tasks only carries today and tomorrow, Calendar carries the
+// Tasks carries three days, Calendar carries the
 // whole week. Tapping a summary ENTRY jumps straight to that slot's
 // full card in the week below, staying on the Calendar tab (David,
 // Dec 6, 2026); tapping a day head selects the day and scrolls the
