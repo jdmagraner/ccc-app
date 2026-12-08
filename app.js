@@ -937,7 +937,7 @@ async function clipsBySlot(slots) {
       .select("*, profiles(display_name)")
       .eq("card_type", "clip")
       .in("card_id", clipIds)
-      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit", "preapprove", "preapprove_clear"])
+      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
       .order("created_at", { ascending: false });
     const profs = await allProfiles();
     for (const a of acts || []) {
@@ -948,17 +948,6 @@ async function clipsBySlot(slots) {
       if (a.verb === "edit" || a.verb === "concept_edit") {
         (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: avatarOf(profs, a.actor_id) });
         if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
-      }
-      // Pre-approval (Batch 6): rows arrive newest first, so the
-      // first preapprove / preapprove_clear seen is the standing one.
-      if ((a.verb === "preapprove" || a.verb === "preapprove_clear") && !c._preDecided) {
-        c._preDecided = true;
-        if (a.verb === "preapprove") {
-          c._preapprovedAt = a.created_at;
-          c._preapproveName = a.profiles?.display_name || "Someone";
-        } else {
-          c._preapproveClearAt = a.created_at;
-        }
       }
     }
   }
@@ -1232,7 +1221,6 @@ function slotCard(s, clip) {
       ${clip?._signedUrl ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
       ${clip ? downloadRow(clip) : ""}
       ${clip ? copyRow(clip) : ""}
-      ${clip ? preapprovalRow(clip) : ""}
       ${!clip && s.status === "planned" ? `
         <div class="row" style="margin-top:10px">
           <button class="primary small" data-request="${s.id}">${s.slot_type === "story" ? "Request story" : "Request clip"}</button>
@@ -1334,8 +1322,11 @@ function fmtAlertText(text) {
 // ---------------------------------------------------------------------------
 // Batch 6 (David, Dec 7, 2026): the pure logic behind the new Home
 // sections (Today at a Glance, posting streak, winner spotlight, the
-// all-time Top Clips record), the Verse of the Day gate, and the
-// pre-approval checkbox. Everything between the BATCH6-PURE markers is
+// all-time Top Clips record) and the Verse of the Day gate. (The
+// pre-approval checkbox shipped in this batch was removed later the
+// same day at David's direction: it could not waive the platforms'
+// own permission prompts, so it promised more than it could do.)
+// Everything between the BATCH6-PURE markers is
 // self-contained (no app globals) so tests/run-tests.mjs can lift it
 // out and exercise it directly.
 // BATCH6-PURE-BEGIN
@@ -1502,21 +1493,6 @@ function verseForDay(schedule, iso) {
   const v = FALLBACK_VERSES[dayOfYear % FALLBACK_VERSES.length];
   return { ref: v.ref, text: v.text, source: "fallback" };
 }
-
-// Pre-approval checkbox gating (Batch 6, item 7): the checkbox is the
-// final seal on a card, so it stays hidden until the concept is
-// approved (when the card has a concept at all) AND the finished clip
-// is approved (status approved, or scheduled after approval). A check
-// stands only while it is newer than the last edit or concept edit
-// and newer than any later un-check: any change to the card clears it.
-function preapprovalState(c) {
-  if (!c) return "hidden";
-  if (c.status !== "approved" && c.status !== "scheduled") return "hidden";
-  if (c._conceptVerb && c._conceptVerb !== "concept_approve") return "hidden";
-  const at = c._preapprovedAt || "";
-  if (at && at > (c._lastChangeAt || "") && at > (c._preapproveClearAt || "")) return "checked";
-  return "available";
-}
 // BATCH6-PURE-END
 
 // The MANUAL SCHEDULE badge itself (Batch 6, item 2): marks the cards
@@ -1526,40 +1502,6 @@ function manualBadge(s, clip) {
   return isManualSlot(slotPlatforms(s), s.slot_type, clip ? clip._conceptIdea : "")
     ? ` <span class="manual-badge">MANUAL SCHEDULE</span>` : "";
 }
-
-// The pre-approval row for a clip card (Batch 6, item 7). Checking the
-// box logs a "preapprove" action; un-checking logs "preapprove_clear".
-// Muse's runs read the same actions before asking David for any
-// scheduling or posting approval on that card.
-function preapprovalRow(c) {
-  const state = preapprovalState(c);
-  if (state === "hidden") return "";
-  if (state === "checked") {
-    return `
-    <div class="preapprove-row done">
-      <label><input type="checkbox" data-preapprove="${c.id}" checked> Pre-approved${c._preapproveName ? ` by ${esc(c._preapproveName)}` : ""}</label>
-      <div class="muted">Fully finished. When the time comes, Muse executes this one with no more approval needed. Any edit clears this check.</div>
-    </div>`;
-  }
-  return `
-    <div class="preapprove-row">
-      <label><input type="checkbox" data-preapprove="${c.id}"> Pre-approve this card</label>
-      <div class="muted">Only check this once everything is approved. It means: fully finished, execute at the slot time, no more approval needed from us.</div>
-    </div>`;
-}
-
-document.addEventListener("change", async (e) => {
-  const box = e.target.closest("[data-preapprove]");
-  if (!box) return;
-  const id = box.dataset.preapprove;
-  box.disabled = true;
-  if (box.checked) {
-    await logAction("preapprove", "clip", id, "Pre-approved in the app: fully finished, execute at the slot time, no further approval needed.");
-  } else {
-    await logAction("preapprove_clear", "clip", id, "Pre-approval removed in the app.");
-  }
-  renderTab(currentTab);
-});
 
 // Verse of the Day gate (Batch 6, item 6): the first open of an app
 // day (the day starts at 5:00 AM) covers the app with today's verse
@@ -2049,7 +1991,7 @@ async function clipCard(c) {
     .select("*, profiles(display_name)")
     .eq("card_type", "clip")
     .eq("card_id", c.id)
-    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit", "preapprove", "preapprove_clear"])
+    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
     .order("created_at", { ascending: false });
   const profs = await allProfiles();
   for (const a of acts || []) {
@@ -2058,17 +2000,6 @@ async function clipCard(c) {
     if (a.verb === "edit" || a.verb === "concept_edit") {
       (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: avatarOf(profs, a.actor_id) });
       if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
-    }
-    // Pre-approval (Batch 6): newest action first, so the first
-    // preapprove / preapprove_clear row is the standing decision.
-    if ((a.verb === "preapprove" || a.verb === "preapprove_clear") && !c._preDecided) {
-      c._preDecided = true;
-      if (a.verb === "preapprove") {
-        c._preapprovedAt = a.created_at;
-        c._preapproveName = a.profiles?.display_name || "Someone";
-      } else {
-        c._preapproveClearAt = a.created_at;
-      }
     }
   }
   let slotRow = null;
@@ -2100,7 +2031,6 @@ async function clipCard(c) {
       ${video}
       ${downloadRow(c)}
       ${copyRow(c)}
-      ${preapprovalRow(c)}
       ${c.status === "ready" && !pendingEdit(c) ? `
         <div class="row" style="margin-top:10px">
           <button class="ghost small icon-btn" data-edit="${c.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>

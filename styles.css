@@ -1396,14 +1396,6 @@ html[data-theme="light"] .linklike { color: var(--accent); }
 .winner-title { font-size: 1.15rem; font-weight: 700; }
 .winner-nums { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
 .winner-nums strong { font-size: 1.05rem; }
-.preapprove-row {
-  margin-top: 12px; padding: 10px 12px;
-  border: 1px dashed var(--border-strong); border-radius: 10px;
-}
-.preapprove-row.done { border-style: solid; border-color: var(--gold); }
-.preapprove-row label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
-.preapprove-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
-.preapprove-row .muted { margin-top: 4px; }
 .verse-gate {
   position: fixed; inset: 0; z-index: 400;
   background: linear-gradient(160deg, #0d1b33 0%, #12294d 58%, #1a3560 100%);

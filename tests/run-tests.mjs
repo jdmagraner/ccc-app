@@ -425,7 +425,7 @@ test("home alerts write dates as Mon-Dec 07 @7:30 AM", "Dec 6 (Batch 5): the Hom
 function batch6() {
   const m = app.match(/\/\/ BATCH6-PURE-BEGIN([\s\S]*?)\/\/ BATCH6-PURE-END/);
   assert(m, "could not extract the Batch 6 pure block");
-  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, glanceStatus, appDayISO, postingStreak, verseForDay, preapprovalState, FALLBACK_VERSES };`)();
+  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, glanceStatus, appDayISO, postingStreak, verseForDay, FALLBACK_VERSES };`)();
 }
 
 test("top clips and wall of fame rank from the permanent all-time record", "Dec 7 (Batch 6): Top Clips ranked only the newest 6 stored Post rows; when Home Is Her Name's 103-view TikTok row aged out and was deleted, it fell off the podium. The AllTime rows never age out and both Home and the Wall of Fame now merge them in", () => {
@@ -520,20 +520,13 @@ test("verse gate: the app day starts at 5 AM and a verse always exists", "Dec 7 
   includes(css, ".verse-gate {", "verse gate styling missing");
 });
 
-test("pre-approval checkbox appears only after full approval and clears on edit", "Dec 7 (Batch 6): David's checkbox is the final seal on a card: hidden until the concept and the finished clip are approved, and any later edit or un-check clears it, so a changed card never rides on a stale yes", () => {
-  includes(app, "preapprovalRow(c)", "clip cards no longer render the pre-approval row");
-  includes(app, 'data-preapprove="${c.id}"', "the checkbox lost its hook");
-  includes(app, '"preapprove"', "checking the box does not log its action");
-  includes(app, '"preapprove_clear"', "un-checking does not log its clear action");
-  const b6 = batch6();
-  const base = { status: "ready", _conceptVerb: "concept_approve" };
-  assert(b6.preapprovalState(base) === "hidden", "a clip still in review must not offer the checkbox");
-  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept" }) === "hidden", "an unapproved concept must keep the checkbox hidden");
-  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve" }) === "available", "a fully approved card must offer the checkbox");
-  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z" }) === "checked", "a fresh check must read checked");
-  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z", _lastChangeAt: "2026-12-07T11:00:00Z" }) === "available", "an edit after the check must clear it");
-  assert(b6.preapprovalState({ status: "approved", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z", _preapproveClearAt: "2026-12-07T12:00:00Z" }) === "available", "an un-check after the check must clear it");
-  assert(b6.preapprovalState({ status: "posted", _conceptVerb: "concept_approve", _preapprovedAt: "2026-12-07T10:00:00Z" }) === "hidden", "a posted card no longer needs the checkbox");
+test("pre-approval checkbox is removed from clip cards", "Dec 7 (later, David's direction): the Batch 6 checkbox could not waive the platforms' own permission prompts (Facebook still popped its Allow card), so David had it removed from the cards entirely", () => {
+  excludes(app, "preapprovalRow", "the pre-approval row came back");
+  excludes(app, "data-preapprove", "the pre-approval checkbox came back");
+  excludes(app, "preapprovalState", "the pre-approval gating came back");
+  excludes(app, '"preapprove"', "checking a box still logs an action");
+  const css = read("styles.css");
+  excludes(css, ".preapprove-row", "pre-approval styling came back");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
