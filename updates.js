@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-08-verse-gate-amen-deck-outreach", title: "Verse gate wording, and outreach leaves the Clips view", date: "Dec 8, 2026",
+    body: "Two small fixes. The line at the bottom of the morning verse screen now matches its button: the app opens when you tap Amen. And on Deck, the outreach list no longer sits at the bottom of the Clips view — outreach now shows only when you tap the Outreach button, so the Clips view is just the clips. The Outreach button still carries its pending-count bubble, and the outreach list itself works exactly as before." },
   { id: "2026-12-07-cards-start-at-concept", title: "Cards now start at Concept review, with the idea on the card", date: "Dec 7, 2026",
     body: "The red Request button is gone from planned cards. A planned card now opens at its starting stage, Concept review, with a Concept box on it: the summary of the post or story, so the idea is clear before anything is built. Approving the concept moves the card to Building, and the finished media and final copy come back on the same card for their own approval, then scheduling and posting work like usual." },
   { id: "2026-12-07-no-concept-request", title: "No more requesting a concept, and Deck now shows three days", date: "Dec 7, 2026",

@@ -1588,7 +1588,7 @@ function showVerseGate(iso, verse) {
       <div class="verse-gate-text">${esc(verse.text)}</div>
       <div class="verse-gate-ref">${esc(verse.ref)} · NIV</div>
       <button class="verse-gate-btn" id="verse-gate-read" type="button">Amen</button>
-      <div class="verse-gate-note">Take a moment with it first. The app opens when you mark it read.</div>
+      <div class="verse-gate-note">Take a moment with it first. The app opens when you tap Amen.</div>
     </div>`;
   document.body.appendChild(el);
   el.querySelector("#verse-gate-read").addEventListener("click", async () => {
@@ -2399,8 +2399,9 @@ async function renderAnalytics() {
 }
 
 // Tasks tab modes (David, Dec 4, 2026): three buttons switch what
-// the tab shows. Clips = the day view (today/tomorrow swipe) with
-// the outreach at the bottom. Priority clips = one single column
+// the tab shows. Clips = the day view (today/tomorrow swipe) only;
+// the outreach section renders only in Outreach mode (David,
+// Dec 8, 2026: no outreach at the bottom of Clips). Priority clips = one single column
 // ordered by what needs David next, weighing the day and the stage
 // each clip is in, posted clips dropped, so he can clean through
 // top to bottom. Outreach = only the outreach list, the videos
@@ -2440,7 +2441,7 @@ async function renderClips() {
       ? "Priority order: one column, the next clip that needs you is on top, by day and stage. Posted clips drop off this list. Work straight down."
       : tasksMode === "outreach"
         ? "Just the outreach. Work straight down: mark one done and it clears out, the next one is right there."
-        : "Swipe sideways: today, tomorrow, and the day after. Your outreach is at the bottom. When the clips and the outreach are both clear, you are done for the day."}</div>
+        : "Swipe sideways: today, tomorrow, and the day after. When the clips are clear, you are done for the day."}</div>
     <div class="row" style="gap:8px; margin-bottom:12px">
       <div class="mode-wrap"><button class="${tasksMode === "clips" ? "primary" : "ghost"}" id="mode-clips">Clips</button><span class="mode-badge" id="badge-clips" hidden></span></div>
       <div class="mode-wrap"><button class="${tasksMode === "outreach" ? "primary" : "ghost"}" id="mode-outreach">Outreach</button><span class="mode-badge" id="badge-outreach" hidden></span></div>
@@ -2532,13 +2533,14 @@ async function renderClips() {
   const mp = $("#mode-priority");
   if (mp) mp.addEventListener("click", () => setMode("priority"));
 
-  // Outreach at the bottom of Tasks (David, Dec 4, 2026): today's list
-  // plus anything still pending from earlier days, so nothing hides in
-  // the Community page. Same cards and buttons as the Community page.
-  // In Outreach mode it is the whole tab.
+  // Outreach renders ONLY in Outreach mode (David, Dec 8, 2026):
+  // it used to sit at the bottom of the Clips view too, and David
+  // had it removed from there; the Outreach button is its only home
+  // on this tab. The section data still loads in every mode so the
+  // Outreach button's pending badge stays fed.
   const { html, rows, openCount } = await tasksOutreachSection();
   const outEl = $("#task-outreach");
-  if (outEl) {
+  if (outEl && tasksMode === "outreach") {
     outEl.innerHTML = html;
     wireOutreachButtons(rows, () => renderTab(currentTab));
   }

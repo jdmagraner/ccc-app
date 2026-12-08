@@ -581,5 +581,16 @@ test("pre-approval checkbox is removed from clip cards", "Dec 7 (later, David's 
   excludes(css, ".preapprove-row", "pre-approval styling came back");
 });
 
+test("verse gate note says tap Amen", "Dec 8 (David): the line at the bottom of the verse gate must match the button it points at — the app opens when you tap Amen, not 'when you mark it read'", () => {
+  includes(app, "The app opens when you tap Amen.", "the verse gate note does not say tap Amen");
+  excludes(app, "The app opens when you mark it read.", "the old verse gate wording came back");
+});
+
+test("outreach section renders only in Outreach mode on Deck", "Dec 8 (David): the OUTREACH section sat at the bottom of the Clips view; David had it removed from there — outreach shows only when the Outreach button is tapped, while its pending badge stays fed in every mode", () => {
+  includes(app, 'if (outEl && tasksMode === "outreach") {', "the outreach section is no longer gated to Outreach mode");
+  includes(app, 'setBadge("#badge-outreach", openCount)', "Outreach badge is not fed by the open count");
+  excludes(app, "Your outreach is at the bottom.", "the Clips header still promises outreach at the bottom");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
