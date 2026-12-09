@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-09-posted-tap", title: "Tap Posted on the cards you post yourself", date: "Dec 9, 2026",
+    body: "On cards that are yours to post (every TikTok card, stories with a sound you attach yourself, and one-off manual cases), the Posted stage on the status bar is now a button once the clip is approved or scheduled. Post it, then tap Posted and the card completes itself, clip and slot together. No more waiting on a check from Muse to close out a post you made. Muse still verifies each post live after its slot as a backstop, exactly as before." },
   { id: "2026-12-08-verse-gate-amen-deck-outreach", title: "Verse gate wording, and outreach leaves the Clips view", date: "Dec 8, 2026",
     body: "Two small fixes. The line at the bottom of the morning verse screen now matches its button: the app opens when you tap Amen. And on Deck, the outreach list no longer sits at the bottom of the Clips view — outreach now shows only when you tap the Outreach button, so the Clips view is just the clips. The Outreach button still carries its pending-count bubble, and the outreach list itself works exactly as before." },
   { id: "2026-12-07-cards-start-at-concept", title: "Cards now start at Concept review, with the idea on the card", date: "Dec 7, 2026",

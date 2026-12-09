@@ -796,7 +796,19 @@ function stageIndex(clip, slot) {
 
 function statusBar(clip, slot) {
   const idx = stageIndex(clip, slot);
+  // Posted tap (David, Dec 9, 2026): on a card that is entirely his to
+  // post (every leg manual: TikTok cards, sound-attach stories, one-off
+  // manual cases), the Posted stage is a button once the clip is
+  // approved or scheduled, so David can complete the last step himself
+  // right after posting instead of waiting for Muse's live check.
+  // Muse's post-slot verification still runs as the backstop.
+  const plats = slotPlatforms(slot);
+  const legs = clip ? manualLegs(plats, slot ? slot.slot_type : null, clip._conceptIdea) : [];
+  const allManual = !!clip && plats.length > 0 && legs.length >= plats.length;
   return `<div class="status-bar">${STAGES.map((label, i) => {
+    if (i === 5 && clip && allManual && (clip.status === "approved" || clip.status === "scheduled")) {
+      return `<button class="stage stage-ahead stage-tap" data-mark-posted="${clip.id}" title="Tap once you have posted this yourself">Posted</button>`;
+    }
     // Self-schedule tap (David, Dec 3, 2026): while David schedules
     // TikTok posts himself, the Scheduled stage on an approved clip is
     // a button. He taps it right after scheduling in TikTok Studio and
@@ -2648,6 +2660,15 @@ document.addEventListener("click", async (e) => {
     const id = markScheduled.dataset.markScheduled;
     await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
     await logAction("scheduled", "clip", id, "Marked scheduled by tap in the app (self-scheduled in TikTok Studio).");
+    renderTab(currentTab);
+  }
+  const markPosted = e.target.closest("[data-mark-posted]");
+  if (markPosted) {
+    const id = markPosted.dataset.markPosted;
+    await supa.from("clips").update({ status: "posted" }).eq("id", id);
+    const c = clipsCache[id];
+    if (c && c.slot_id) await supa.from("slots").update({ status: "posted" }).eq("id", c.slot_id);
+    await logAction("posted", "clip", id, "Marked posted by tap in the app (posted by David himself).");
     renderTab(currentTab);
   }
   const sendEdit = e.target.closest("[data-send-edit]");

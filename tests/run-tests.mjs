@@ -594,3 +594,10 @@ test("outreach section renders only in Outreach mode on Deck", "Dec 8 (David): t
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+test("Posted stage is tappable on fully manual clips", "Dec 9 (David): 'Please allow me to tap Posted on the clips that are manually posted.' He could tap Approved and Scheduled but not the last step, so he had to wait for Muse's live check after posting a TikTok himself", () => {
+  includes(app, 'data-mark-posted="${clip.id}"', "the Posted tap button is gone from the status bar");
+  includes(app, "legs.length >= plats.length", "the Posted tap is no longer limited to fully manual cards");
+  includes(app, 'e.target.closest("[data-mark-posted]")', "the Posted tap handler is gone");
+  includes(app, '"Marked posted by tap in the app (posted by David himself)."', "the Posted tap no longer logs its action");
+});
