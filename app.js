@@ -1617,6 +1617,8 @@ async function renderHome() {
     <div class="home-logo-wrap">
       <img class="home-logo" id="hero-refresh" src="logo-round.jpg" alt="Cross Company Crew logo" title="Tap to refresh">
     </div>
+    <div id="home-verse"></div>
+    <div class="home-mission">Two brothers in Christ, using music to meet people where they are and point them toward hope.</div>
     <div id="home-alerts"></div>
     <div id="home-glance"></div>
     <div id="home-streak"></div>
@@ -1630,6 +1632,30 @@ async function renderHome() {
     ${linkTiles(SOCIAL_LINKS)}
     <h2 class="section-title">Streaming</h2>
     ${linkTiles(STREAM_LINKS)}`;
+
+  // Verse of the Day stays on Home (David, Dec 9, 2026): the same
+  // verse the morning gate showed, right under the logo in gold, the
+  // mission phrase under it, and the alerts below. Same source as the
+  // gate (actions rows, verb "verse") and the same fallback list via
+  // verseForDay, so Home never shows it empty.
+  const homeVerseISO = appDayISO(new Date());
+  const homeVerseSchedule = {};
+  try {
+    const { data } = await supa.from("actions").select("body, created_at")
+      .eq("verb", "verse").eq("card_type", "verse")
+      .order("created_at", { ascending: false }).limit(120);
+    for (const row of data || []) {
+      try {
+        const v = JSON.parse(row.body || "");
+        if (v && v.date && v.ref && v.text && !homeVerseSchedule[v.date]) homeVerseSchedule[v.date] = { ref: v.ref, text: v.text };
+      } catch (err) { /* a malformed verse row never blocks Home */ }
+    }
+  } catch (err) { /* the schedule fetch failed: the fallback verse still shows */ }
+  const hv = verseForDay(homeVerseSchedule, homeVerseISO);
+  $("#home-verse").innerHTML = `
+    <div class="home-verse-kicker">Verse of the Day</div>
+    <div class="home-verse-text">${esc(hv.text)}</div>
+    <div class="home-verse-ref">${esc(hv.ref)} · NIV</div>`;
 
   // Alerts: clips waiting on approval (today and tomorrow only, Dec 6,
   // 2026), open decisions, missed slots today.

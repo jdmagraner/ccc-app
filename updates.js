@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-09-home-verse-mission", title: "The verse and our mission now live on Home", date: "Dec 9, 2026",
+    body: "The Verse of the Day no longer disappears when you tap Amen. It stays on Home all day, right under the logo in big gold letters, the same verse as the morning gate and the 8 AM story. Underneath it sits our focus phrase in smaller text: Two brothers in Christ, using music to meet people where they are and point them toward hope. The alerts moved below the verse, so the first thing you see every time you open the app is the Word, then why we do this." },
   { id: "2026-12-09-posted-tap", title: "Tap Posted on the cards you post yourself", date: "Dec 9, 2026",
     body: "On cards that are yours to post (every TikTok card, stories with a sound you attach yourself, and one-off manual cases), the Posted stage on the status bar is now a button once the clip is approved or scheduled. Post it, then tap Posted and the card completes itself, clip and slot together. No more waiting on a check from Muse to close out a post you made. Muse still verifies each post live after its slot as a backstop, exactly as before." },
   { id: "2026-12-08-verse-gate-amen-deck-outreach", title: "Verse gate wording, and outreach leaves the Clips view", date: "Dec 8, 2026",

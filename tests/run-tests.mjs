@@ -592,8 +592,16 @@ test("outreach section renders only in Outreach mode on Deck", "Dec 8 (David): t
   excludes(app, "Your outreach is at the bottom.", "the Clips header still promises outreach at the bottom");
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+
+test("Home keeps the Verse of the Day and the mission phrase", "Dec 9 (David, voice call): 'Actually implement that now. I would love to see those two things in the homepage.' After the Amen tap the verse stays on Home under the logo in gold, the mission phrase under it, alerts below both", () => {
+  includes(app, 'id="home-verse"', "the Home verse block is gone");
+  includes(app, "Two brothers in Christ, using music to meet people where they are and point them toward hope.", "the mission phrase changed or is gone");
+  includes(app, "verseForDay(homeVerseSchedule, homeVerseISO)", "Home no longer resolves the verse the same way the gate does");
+  const o = [app.indexOf('id="home-verse"'), app.indexOf('class="home-mission"'), app.indexOf('id="home-alerts"')];
+  assert(o[0] > -1 && o[0] < o[1] && o[1] < o[2], "Home order changed: verse, then mission, then alerts");
+});
+
+
 
 test("Posted stage is tappable on fully manual clips", "Dec 9 (David): 'Please allow me to tap Posted on the clips that are manually posted.' He could tap Approved and Scheduled but not the last step, so he had to wait for Muse's live check after posting a TikTok himself", () => {
   includes(app, 'data-mark-posted="${clip.id}"', "the Posted tap button is gone from the status bar");
@@ -601,3 +609,6 @@ test("Posted stage is tappable on fully manual clips", "Dec 9 (David): 'Please a
   includes(app, 'e.target.closest("[data-mark-posted]")', "the Posted tap handler is gone");
   includes(app, '"Marked posted by tap in the app (posted by David himself)."', "the Posted tap no longer logs its action");
 });
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
