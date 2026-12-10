@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-09-verse-size-fix", title: "Verse a touch smaller, mission back to small", date: "Dec 9, 2026",
+    body: "Correction from tonight: the smaller-by-two-points note was meant for the scripture, not the mission line. The Verse of the Day on Home now sits a little smaller in its gold, and the mission line underneath is back to small, simple text, the way it was. Sorry for the mix-up in the last update." },
   { id: "2026-12-09-mission-wording", title: "Our mission line, in its final words", date: "Dec 9, 2026",
     body: "The focus phrase under the verse on Home now reads in the words we settled on tonight: Two brothers in Christ, using music that ministers to us first, to meet people where they are and point them toward Jesus. The music ministered to us before it ever reached anybody else, and we want Jesus named plainly." },
   { id: "2026-12-09-card-refresh", title: "No more page flash when you tap a card", date: "Dec 9, 2026",

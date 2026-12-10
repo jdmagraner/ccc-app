@@ -622,13 +622,15 @@ test("card actions refresh only the touched card, no full-view flash", "Dec 9 (D
 
 
 
-test("mission line wears the verse font, two points smaller", "Dec 9 (David, voice call): the mission phrase takes the Verse of the Day's letters, a point or two smaller; he settled on two points smaller. Verse text is 1.5rem gold semibold, so the mission is 1.33rem in the same gold and weight", () => {
+test("verse runs two points smaller; mission stays white and small", "Dec 9 (David, correction with screenshot): the two-points-smaller note was about the scripture, not the mission. v20261209-05 grew the mission into the verse font by mistake; the verse text is the one that shrinks, and the mission stays small simple text under it", () => {
   const css = read("styles.css");
-  includes(css, ".home-verse-text { color: #e9a13b; font-size: 1.5rem;", "the verse text style changed; recheck the mission size against it");
+  const v = css.split(".home-verse-text {")[1].split("}")[0];
+  assert(v.includes("font-size: 1.33rem"), "the Home verse text is not at the reduced size");
+  assert(v.includes("color: #e9a13b"), "the Home verse lost its gold");
   const m = css.split(".home-mission {")[1].split("}")[0];
-  assert(m.includes("font-size: 1.33rem"), "the mission is no longer two points smaller than the verse");
-  assert(m.includes("color: #e9a13b"), "the mission no longer wears the verse gold");
-  assert(m.includes("font-weight: 600"), "the mission no longer wears the verse weight");
+  assert(m.includes("font-size: 0.92rem"), "the mission line is not small again");
+  assert(m.includes("color: var(--muted)"), "the mission line is not back to simple muted text");
+  assert(!m.includes("#e9a13b"), "the mission line is gold again; it must stay white and small");
 });
 
 
