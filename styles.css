@@ -252,6 +252,7 @@ html[data-theme="dark"] .dock-btn.active { filter: drop-shadow(0 0 9px rgba(227,
 }
 .card h3 { margin: 0 0 6px; font-size: 1rem; letter-spacing: -0.01em; }
 .card video { width: 100%; border-radius: 10px; margin-top: 8px; }
+.card img.card-img { display: block; width: 100%; border-radius: 10px; margin-top: 8px; }
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .row.between { justify-content: space-between; }

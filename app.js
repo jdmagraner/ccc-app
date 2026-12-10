@@ -838,6 +838,19 @@ function thumbPath(storagePath) {
   return String(storagePath || "").replace(/\.mp4$/i, "_thumb.jpg");
 }
 
+// Story cards deliver a still image, not a clip (David, Dec 10, 2026):
+// David posts stories himself so he can add a platform sound, and an
+// uploaded MP4 would play only as long as the clip instead of as long
+// as the song he attaches. Image assets render as images and their
+// download button says Download image.
+function isImagePath(p) {
+  return /\.(jpe?g|png|webp)$/i.test(String(p || ""));
+}
+function mediaTag(c) {
+  if (isImagePath(c.storage_path)) return `<img class="card-img" src="${c._signedUrl}" alt="">`;
+  return `<video controls preload="metadata" playsinline src="${c._signedUrl}"${c._thumbUrl ? ` poster="${c._thumbUrl}"` : ""}></video>`;
+}
+
 // Matching stored posts to stored clips (David, Dec 6, 2026, Batch 2):
 // the live_numbers Post rows name a post by a short title ("Home Is
 // Her Name"), while clip rows carry that song title plus their own
@@ -1031,10 +1044,13 @@ function downloadRow(c) {
   // Posted is the final stage (David, Dec 3, 2026): the card keeps
   // only Download clip and Copy pinned comment (copyRow below). No
   // Copy caption, no Rebuilding pill, no edit bubble.
+  // Story cards carry an image now (David, Dec 10, 2026), so their
+  // button says Download image.
+  const dlLabel = isImagePath(c.storage_path) ? "Download image" : "Download clip";
   if (c.status === "posted") {
     return c._downloadUrl ? `
     <div class="dl-row">
-      <a class="btn ghost" href="${c._downloadUrl}">Download clip</a>
+      <a class="btn ghost" href="${c._downloadUrl}">${dlLabel}</a>
     </div>` : "";
   }
   const pend = pendingEdit(c);
@@ -1043,7 +1059,7 @@ function downloadRow(c) {
   if (!canDownload && !pend && !(c._edits || []).length) return "";
   return `
     <div class="dl-row">
-      ${canDownload ? `<a class="btn ghost" href="${c._downloadUrl}">Download clip</a>` : ""}
+      ${canDownload ? `<a class="btn ghost" href="${c._downloadUrl}">${dlLabel}</a>` : ""}
       ${pend ? `<span class="pill pill-building">Rebuilding</span>` : ""}
       ${editBubble(c)}
     </div>`;
@@ -1133,9 +1149,12 @@ function conceptSection(c, slot) {
   const state = conceptState(c);
   if (!state) return "";
   // Story cards (David, Dec 6, 2026): the concept is just the idea
-  // text. Stories have no hook, caption, hashtags, or pinned comment;
-  // those fields belong to posts, and showing them on a story let
-  // edit notes land inside the card's copy by mistake.
+  // text. Stories have no hook, hashtags, or pinned comment; those
+  // fields belong to posts, and showing them on a story let edit
+  // notes land inside the card's copy by mistake. Stories DO carry
+  // one short story caption now (David, Dec 10, 2026): a single
+  // nudge line David copies when he posts the story himself, shown
+  // on its own line below and approved with the concept.
   const isStory = !!slot && slot.slot_type === "story";
   // Winner cross-post cards (David, Dec 6, 2026): the clip was
   // already approved when it won, and the concept itself carries
@@ -1149,6 +1168,7 @@ function conceptSection(c, slot) {
     <div class="copy-box">
       <div class="row between copy-head"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
       ${c._conceptIdea ? `<div class="copy-line idea-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
+      ${isStory && c.caption ? `<div class="copy-line"><span class="copy-k">Story caption</span> ${esc(c.caption)}</div>` : ""}
       ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
       ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}
       ${parts && parts.tags ? `<div class="copy-line"><span class="copy-k">Hashtags</span> ${esc(parts.tags)}</div>` : ""}
@@ -1261,7 +1281,7 @@ function slotCard(s, clip) {
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.status === "planned" || s.status === "requested" ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
       ${clip ? conceptSection(clip, s) : ""}
-      ${clip?._signedUrl && !conceptBlocksClip(clip, s) ? `<video controls preload="metadata" playsinline src="${clip._signedUrl}"${clip._thumbUrl ? ` poster="${clip._thumbUrl}"` : ""}></video>` : ""}
+      ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) ? mediaTag(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? copyRow(clip) : ""}
       ${!clip ? `
@@ -2075,7 +2095,9 @@ async function clipCard(c) {
     const { data: th } = await supa.storage
       .from("clips").createSignedUrl(thumbPath(c.storage_path), 3600);
     if (th?.signedUrl) c._thumbUrl = th.signedUrl;
-    if (data?.signedUrl) video = `<video controls preload="metadata" playsinline src="${data.signedUrl}"${c._thumbUrl ? ` poster="${c._thumbUrl}"` : ""}></video>`;
+    if (data?.signedUrl) video = isImagePath(c.storage_path)
+      ? `<img class="card-img" src="${data.signedUrl}" alt="">`
+      : `<video controls preload="metadata" playsinline src="${data.signedUrl}"${c._thumbUrl ? ` poster="${c._thumbUrl}"` : ""}></video>`;
     const { data: dl } = await supa.storage
       .from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
     if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;

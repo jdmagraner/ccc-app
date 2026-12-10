@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-10-story-image-caption", title: "Stories are an image now, with their caption on the card", date: "Dec 10, 2026",
+    body: "Story cards now carry the finished story as a still image, not a video clip: tap Download image, post the image yourself, and add your sound in the app, and the story runs as long as the song instead of as long as a short clip. Every story card also shows its story caption, one short line that rides with the concept approval, with a Copy caption button next to the download, so posting a story is: download the image, copy the caption, add your sound, post, tap Posted." },
   { id: "2026-12-10-manual-badge-stories-only", title: "The purple MANUAL SCHEDULE badge lives on the stories now", date: "Dec 10, 2026",
     body: "The vivid purple MANUAL SCHEDULE badge now shows on story cards only: the Verse of the Day story, the community check-in story, and the pointer story. Those are David's to post, because he adds a popular sound in the app when he posts them (a sound cannot be added after a story is published): something subtle for the verse story, something cool for the pointer. The badge is gone from every other card, including every TikTok card (Buffer posts those now) and the winner cross-post cards, so if a card has no badge, it is not waiting on David. The Posted tap still works on the story cards: post the story, then tap Posted and the card completes itself." },
   { id: "2026-12-09-verse-size-fix", title: "Verse a touch smaller, mission back to small", date: "Dec 9, 2026",

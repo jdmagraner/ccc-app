@@ -640,6 +640,17 @@ test("verse runs two points smaller; mission stays white and small", "Dec 9 (Dav
   assert(!m.includes("#e9a13b"), "the mission line is gold again; it must stay white and small");
 });
 
+test("story cards deliver an image with a story caption line", "Dec 10: David posts stories himself to add a platform sound, and an MP4 upload would run only as long as the clip instead of the song, so story cards carry the still image (Download image) plus one short story caption shown with the concept and copyable from the card", () => {
+  includes(app, "function isImagePath(p)", "image asset detection missing");
+  includes(app, "function mediaTag(c)", "slot cards no longer branch image vs video media");
+  includes(app, "? mediaTag(clip) : \"\"", "slot card media does not use the image branch");
+  includes(app, '"Download image" : "Download clip"', "download button does not switch its label for image assets");
+  includes(app, "isStory && c.caption", "story cards do not show their story caption line");
+  includes(app, '<span class="copy-k">Story caption</span>', "story caption line label missing");
+  const css = read("styles.css");
+  includes(css, ".card img.card-img", "story image styling missing from the card");
+});
+
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
