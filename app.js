@@ -1618,7 +1618,7 @@ async function renderHome() {
       <img class="home-logo" id="hero-refresh" src="logo-round.jpg" alt="Cross Company Crew logo" title="Tap to refresh">
     </div>
     <div id="home-verse"></div>
-    <div class="home-mission">Two brothers in Christ, using music to meet people where they are and point them toward hope.</div>
+    <div class="home-mission">Two brothers in Christ, using music that ministers to us first, to meet people where they are and point them toward Jesus.</div>
     <div id="home-alerts"></div>
     <div id="home-glance"></div>
     <div id="home-streak"></div>

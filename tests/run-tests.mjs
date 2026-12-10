@@ -595,7 +595,7 @@ test("outreach section renders only in Outreach mode on Deck", "Dec 8 (David): t
 
 test("Home keeps the Verse of the Day and the mission phrase", "Dec 9 (David, voice call): 'Actually implement that now. I would love to see those two things in the homepage.' After the Amen tap the verse stays on Home under the logo in gold, the mission phrase under it, alerts below both", () => {
   includes(app, 'id="home-verse"', "the Home verse block is gone");
-  includes(app, "Two brothers in Christ, using music to meet people where they are and point them toward hope.", "the mission phrase changed or is gone");
+  includes(app, "Two brothers in Christ, using music that ministers to us first, to meet people where they are and point them toward Jesus.", "the mission phrase changed or is gone");
   includes(app, "verseForDay(homeVerseSchedule, homeVerseISO)", "Home no longer resolves the verse the same way the gate does");
   const o = [app.indexOf('id="home-verse"'), app.indexOf('class="home-mission"'), app.indexOf('id="home-alerts"')];
   assert(o[0] > -1 && o[0] < o[1] && o[1] < o[2], "Home order changed: verse, then mission, then alerts");

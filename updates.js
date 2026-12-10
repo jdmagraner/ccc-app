@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-09-mission-wording", title: "Our mission line, in its final words", date: "Dec 9, 2026",
+    body: "The focus phrase under the verse on Home now reads in the words we settled on tonight: Two brothers in Christ, using music that ministers to us first, to meet people where they are and point them toward Jesus. The music ministered to us before it ever reached anybody else, and we want Jesus named plainly." },
   { id: "2026-12-09-card-refresh", title: "No more page flash when you tap a card", date: "Dec 9, 2026",
     body: "Approving a card, approving a concept, sending an edit, or tapping Scheduled or Posted used to redraw the whole page, and you could see it flash even though it kept your place. Now only the card you touched updates, right where it sits: its status bar, pill, and buttons change in place and the page never moves. Everything else works exactly as before, and the card is still re-read fresh from the database before it redraws, so what you see is always the saved truth." },
   { id: "2026-12-09-home-verse-mission", title: "The verse and our mission now live on Home", date: "Dec 9, 2026",
