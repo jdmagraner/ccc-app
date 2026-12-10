@@ -610,5 +610,16 @@ test("Posted stage is tappable on fully manual clips", "Dec 9 (David): 'Please a
   includes(app, '"Marked posted by tap in the app (posted by David himself)."', "the Posted tap no longer logs its action");
 });
 
+
+test("card actions refresh only the touched card, no full-view flash", "Dec 9 (David, voice call): approving a card redrew the whole page with a visible flash, even though the stay-in-place fix kept his spot. Card actions now rebuild just that card in place; the full render is only the fallback", () => {
+  includes(app, "async function refreshCardForClip(clipId)", "the in-place card refresh is gone");
+  includes(app, 'data-card-anchor="card-clip-${clipId}"', "the refresh no longer finds the slot card by its clip anchor");
+  const h = app.indexOf('const approve = e.target.closest("[data-approve]")');
+  const seg = app.slice(h, app.indexOf('data-concept-save') + 1800);
+  assert(!seg.includes("renderTab(currentTab)"), "a card action in the global click handler still re-renders the whole view");
+  assert(seg.includes("await refreshCardForClip(id);"), "card actions no longer refresh in place");
+});
+
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

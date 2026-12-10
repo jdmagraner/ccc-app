@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-09-card-refresh", title: "No more page flash when you tap a card", date: "Dec 9, 2026",
+    body: "Approving a card, approving a concept, sending an edit, or tapping Scheduled or Posted used to redraw the whole page, and you could see it flash even though it kept your place. Now only the card you touched updates, right where it sits: its status bar, pill, and buttons change in place and the page never moves. Everything else works exactly as before, and the card is still re-read fresh from the database before it redraws, so what you see is always the saved truth." },
   { id: "2026-12-09-home-verse-mission", title: "The verse and our mission now live on Home", date: "Dec 9, 2026",
     body: "The Verse of the Day no longer disappears when you tap Amen. It stays on Home all day, right under the logo in big gold letters, the same verse as the morning gate and the 8 AM story. Underneath it sits our focus phrase in smaller text: Two brothers in Christ, using music to meet people where they are and point them toward hope. The alerts moved below the verse, so the first thing you see every time you open the app is the Word, then why we do this." },
   { id: "2026-12-09-posted-tap", title: "Tap Posted on the cards you post yourself", date: "Dec 9, 2026",

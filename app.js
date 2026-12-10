@@ -2112,6 +2112,48 @@ async function clipCard(c) {
     </div>`;
 }
 
+// In-place card refresh (David, Dec 9, 2026): after a card action
+// saves (approve, concept approve / decline / edit, edit submit, the
+// Scheduled and Posted stage taps), only the touched card is rebuilt
+// and swapped into the page, so there is no full-view flash and the
+// scroll position never moves. The card is re-read fresh from the
+// database first, so what shows is the saved truth, exactly what a
+// full render would show. When the card cannot be rebuilt safely
+// (not on screen, or its slot is gone), the full render runs instead.
+// List-level rules (a finished day collapsing, a posted clip dropping
+// off Priority) still apply on the next full render; the acted card
+// itself stays on screen showing its new state, which is the point.
+async function refreshCardForClip(clipId) {
+  try {
+    const slotAnchor = document.querySelector(`[data-card-anchor="card-clip-${clipId}"]`);
+    const cached = clipsCache[clipId];
+    if (slotAnchor && cached && cached.slot_id) {
+      const { data: s } = await supa.from("slots").select("*, songs(title)").eq("id", cached.slot_id).maybeSingle();
+      if (s) {
+        const map = await clipsBySlot([s]);
+        swapCardHTML(slotAnchor, slotCard(s, map[s.id]));
+        return;
+      }
+    }
+    const clipEl = document.getElementById(`card-clip-${clipId}`);
+    if (clipEl) {
+      const { data: c } = await supa.from("clips").select("*, songs(title)").eq("id", clipId).maybeSingle();
+      if (c) {
+        swapCardHTML(clipEl, await clipCard(c));
+        return;
+      }
+    }
+  } catch (err) { /* fall through to the full render */ }
+  renderTab(currentTab);
+}
+function swapCardHTML(oldEl, html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = String(html).trim();
+  const node = tpl.content.firstElementChild;
+  if (!node) { renderTab(currentTab); return; }
+  oldEl.replaceWith(node);
+}
+
 // ---------------------------------------------------------------------------
 // Analytics (reached from More): the detailed growth view. Home keeps the
 // headline numbers; here every stored metric shows, plus cross-platform
@@ -2657,14 +2699,16 @@ document.addEventListener("click", async (e) => {
   const deny = e.target.closest("[data-deny]");
   const edit = e.target.closest("[data-edit]");
   if (approve) {
-    await supa.from("clips").update({ status: "approved" }).eq("id", approve.dataset.approve);
-    await logAction("approve", "clip", approve.dataset.approve, null);
-    renderTab(currentTab);
+    const id = approve.dataset.approve;
+    await supa.from("clips").update({ status: "approved" }).eq("id", id);
+    await logAction("approve", "clip", id, null);
+    await refreshCardForClip(id);
   }
   if (deny) {
-    await supa.from("clips").update({ status: "declined" }).eq("id", deny.dataset.deny);
-    await logAction("note", "clip", deny.dataset.deny, "Declined from the Clips queue.");
-    renderTab(currentTab);
+    const id = deny.dataset.deny;
+    await supa.from("clips").update({ status: "declined" }).eq("id", id);
+    await logAction("note", "clip", id, "Declined from the Clips queue.");
+    await refreshCardForClip(id);
   }
   if (edit) {
     const slot = $(`#edit-${edit.dataset.edit}`);
@@ -2679,14 +2723,14 @@ document.addEventListener("click", async (e) => {
     const id = approveStage.dataset.approveStage;
     await supa.from("clips").update({ status: "approved" }).eq("id", id);
     await logAction("approve", "clip", id, "Approved by tapping the Approved stage on the status bar.");
-    renderTab(currentTab);
+    await refreshCardForClip(id);
   }
   const markScheduled = e.target.closest("[data-mark-scheduled]");
   if (markScheduled) {
     const id = markScheduled.dataset.markScheduled;
     await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
     await logAction("scheduled", "clip", id, "Marked scheduled by tap in the app (self-scheduled in TikTok Studio).");
-    renderTab(currentTab);
+    await refreshCardForClip(id);
   }
   const markPosted = e.target.closest("[data-mark-posted]");
   if (markPosted) {
@@ -2695,7 +2739,7 @@ document.addEventListener("click", async (e) => {
     const c = clipsCache[id];
     if (c && c.slot_id) await supa.from("slots").update({ status: "posted" }).eq("id", c.slot_id);
     await logAction("posted", "clip", id, "Marked posted by tap in the app (posted by David himself).");
-    renderTab(currentTab);
+    await refreshCardForClip(id);
   }
   const sendEdit = e.target.closest("[data-send-edit]");
   if (sendEdit) {
@@ -2704,17 +2748,19 @@ document.addEventListener("click", async (e) => {
     if (!note) return;
     await supa.from("clips").update({ status: "building" }).eq("id", id);
     await logAction("edit", "clip", id, note);
-    renderTab(currentTab);
+    await refreshCardForClip(id);
   }
   const conceptApprove = e.target.closest("[data-concept-approve]");
   if (conceptApprove) {
-    await logAction("concept_approve", "clip", conceptApprove.dataset.conceptApprove, null);
-    renderTab(currentTab);
+    const id = conceptApprove.dataset.conceptApprove;
+    await logAction("concept_approve", "clip", id, null);
+    await refreshCardForClip(id);
   }
   const conceptDecline = e.target.closest("[data-concept-decline]");
   if (conceptDecline) {
-    await logAction("concept_decline", "clip", conceptDecline.dataset.conceptDecline, null);
-    renderTab(currentTab);
+    const id = conceptDecline.dataset.conceptDecline;
+    await logAction("concept_decline", "clip", id, null);
+    await refreshCardForClip(id);
   }
   const conceptEdit = e.target.closest("[data-concept-edit]");
   if (conceptEdit) {
@@ -2763,7 +2809,7 @@ document.addEventListener("click", async (e) => {
       const note = $(`#ce-note-${id}`).value.trim();
       if (!note) return;
       await logAction("concept_edit", "clip", id, note);
-      renderTab(currentTab);
+      await refreshCardForClip(id);
       return;
     }
     const caption = [
@@ -2775,7 +2821,7 @@ document.addEventListener("click", async (e) => {
     const note = $(`#ce-note-${id}`).value.trim();
     await supa.from("clips").update({ caption, pinned_comment: pin || null }).eq("id", id);
     await logAction("concept_edit", "clip", id, note || "Copy edited in the app.");
-    renderTab(currentTab);
+    await refreshCardForClip(id);
   }
 });
 
