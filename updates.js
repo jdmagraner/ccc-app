@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-10-manual-badge-stories-only", title: "The purple MANUAL SCHEDULE badge lives on the stories now", date: "Dec 10, 2026",
+    body: "The vivid purple MANUAL SCHEDULE badge now shows on story cards only: the Verse of the Day story, the community check-in story, and the pointer story. Those are David's to post, because he adds a popular sound in the app when he posts them (a sound cannot be added after a story is published): something subtle for the verse story, something cool for the pointer. The badge is gone from every other card, including every TikTok card (Buffer posts those now) and the winner cross-post cards, so if a card has no badge, it is not waiting on David. The Posted tap still works on the story cards: post the story, then tap Posted and the card completes itself." },
   { id: "2026-12-09-verse-size-fix", title: "Verse a touch smaller, mission back to small", date: "Dec 9, 2026",
     body: "Correction from tonight: the smaller-by-two-points note was meant for the scripture, not the mission line. The Verse of the Day on Home now sits a little smaller in its gold, and the mission line underneath is back to small, simple text, the way it was. Sorry for the mix-up in the last update." },
   { id: "2026-12-09-mission-wording", title: "Our mission line, in its final words", date: "Dec 9, 2026",

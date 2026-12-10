@@ -796,12 +796,14 @@ function stageIndex(clip, slot) {
 
 function statusBar(clip, slot) {
   const idx = stageIndex(clip, slot);
-  // Posted tap (David, Dec 9, 2026): on a card that is entirely his to
-  // post (every leg manual: TikTok cards, sound-attach stories, one-off
-  // manual cases), the Posted stage is a button once the clip is
-  // approved or scheduled, so David can complete the last step himself
-  // right after posting instead of waiting for Muse's live check.
-  // Muse's post-slot verification still runs as the backstop.
+  // Posted tap (David, Dec 9, 2026; scope changed Dec 10, 2026): on
+  // a card that is entirely his to post (every leg manual: story
+  // cards only now, since TikTok runs through Buffer and the other
+  // posts run on Muse's paths), the Posted stage is a button once
+  // the clip is approved or scheduled, so David can complete the
+  // last step himself right after posting instead of waiting for
+  // Muse's live check. Muse's post-slot verification still runs
+  // as the backstop.
   const plats = slotPlatforms(slot);
   const legs = clip ? manualLegs(plats, slot ? slot.slot_type : null, clip._conceptIdea) : [];
   const allManual = !!clip && plats.length > 0 && legs.length >= plats.length;
@@ -1409,48 +1411,30 @@ function collectWinner(nums, dayIso) {
   return null;
 }
 
-// MANUAL SCHEDULE detection (Batch 6, item 2): a card is David's to
-// post himself when any destination is TikTok (he schedules all
-// TikTok in Studio), when the concept carries an explicit MANUAL line
-// (the manager flags one-off manual cases, like the Dec 7 Instagram
-// control test, this way), or when a story's concept names a sound to
-// attach in the app (a platform-library sound: the SOUND line names a
-// song instead of "none").
+// MANUAL SCHEDULE detection (Batch 6, item 2; scope changed by
+// David, Dec 10, 2026): the badge marks ONLY story cards. David now
+// posts the stories himself so he can add a platform viral/popular
+// sound at posting time (a sound cannot be added after a story is
+// published): the 8:00 AM Verse of the Day story, the 1:30 PM
+// community check-in story, and the 8:15 PM winner pointer story.
+// Every story slot is his, whatever its concept says. No other card
+// is manual: TikTok posts go through Buffer now (Dec 10, 2026), and
+// winner cross-posts and every other post/reel run on Muse's paths,
+// so no platform, MANUAL line, or sound line on a non-story card
+// makes it David's anymore. The deciding property is the slot's
+// type: slot_type === "story".
 function isManualSlot(platforms, slotType, conceptIdea) {
-  if ((platforms || []).includes("TikTok")) return true;
-  const idea = String(conceptIdea || "");
-  if (/\bmanual schedule\b/i.test(idea) || /(^|\n)\s*manual\b/i.test(idea)) return true;
-  if (/you post this one/i.test(idea)) return true;
-  if (slotType === "story") {
-    const m = idea.match(/sound\s*:\s*([^\n]+)/i);
-    if (m && !/^\s*(none|no sound|silent)\b/i.test(m[1])) return true;
-  }
-  return false;
+  return slotType === "story";
 }
 
-// Which legs of a slot are David's own to post (David, Dec 7, 2026):
-// a card can be manual for only ONE platform, like tonight's winner
-// cross-post, where David hand-posts Instagram and Muse runs
-// Facebook and YouTube. The concept flags it either with a MANUAL
-// line naming the platform ("MANUAL SCHEDULE: David posts the
-// Instagram leg") or with the "YOU POST THIS ONE" opener naming it.
-// Returns the manual platforms out of the slot's platforms, in slot
-// order; every platform back means the whole slot is David's, and an
-// empty list means none of it is.
+// Which legs of a slot are David's own to post: for a story slot,
+// every platform on it (he downloads the story and posts it himself,
+// adding the sound in the app); for any other slot, none. There is
+// no platform-specific variant anymore: a non-story card never
+// carries the badge, not even for one leg.
 function manualLegs(platforms, slotType, conceptIdea) {
-  const plats = platforms || [];
-  if (!isManualSlot(plats, slotType, conceptIdea)) return [];
-  const idea = String(conceptIdea || "");
-  const named = [];
-  for (const line of idea.split("\n")) {
-    if (/^\s*manual\b/i.test(line) || /you post this one/i.test(line)) {
-      for (const name of ["Instagram", "Facebook", "YouTube", "TikTok"]) {
-        if (line.toLowerCase().includes(name.toLowerCase()) && plats.includes(name) && !named.includes(name)) named.push(name);
-      }
-    }
-  }
-  if (!named.length) return plats.slice();
-  return plats.filter((pl) => named.includes(pl));
+  if (!isManualSlot(platforms, slotType, conceptIdea)) return [];
+  return (platforms || []).slice();
 }
 
 // One truthful status line for a Today at a Glance row, from the slot
@@ -1539,15 +1523,17 @@ function verseForDay(schedule, iso) {
 }
 // BATCH6-PURE-END
 
-// The MANUAL SCHEDULE badge itself (Batch 6, item 2): marks the cards
-// David posts himself, on Deck and Calendar cards and in the glance.
+// The MANUAL SCHEDULE badge itself (Batch 6, item 2; scope changed
+// Dec 10, 2026): the vivid purple badge shows on story cards only,
+// on Deck and Calendar cards and in the glance. It never names a
+// single platform: on a story every leg is David's, and no other
+// card carries it at all.
 function manualBadge(s, clip) {
   if (!s) return "";
   const plats = slotPlatforms(s);
   const legs = manualLegs(plats, s.slot_type, clip ? clip._conceptIdea : "");
   if (!legs.length) return "";
-  if (legs.length >= plats.length) return ` <span class="manual-badge">MANUAL SCHEDULE</span>`;
-  return ` <span class="manual-badge">MANUAL SCHEDULE \u2014 ${legs.join(" / ").toUpperCase()} ONLY</span>`;
+  return ` <span class="manual-badge">MANUAL SCHEDULE</span>`;
 }
 
 // Verse of the Day gate (Batch 6, item 6): the first open of an app
@@ -1678,9 +1664,10 @@ async function renderHome() {
       .from("slots").select("id, scheduled_at, slot_date, platform, slot_type").in("id", readySlotIds);
     for (const s of rslots || []) {
       slotTimes[s.id] = s.scheduled_at; slotDates[s.id] = s.slot_date;
-      // MANUAL SCHEDULE in the alert too (Batch 6): a TikTok slot is
-      // David's to schedule, and the alert says so on its face.
-      slotManual[s.id] = slotPlatforms(s).includes("TikTok");
+      // MANUAL SCHEDULE in the alert too (Batch 6; scope changed
+      // Dec 10, 2026): only a story slot is David's to post, and the
+      // alert says so on its face.
+      slotManual[s.id] = s.slot_type === "story";
     }
   }
   for (const c of ready || []) {

@@ -452,25 +452,32 @@ test("top clips and wall of fame rank from the permanent all-time record", "Dec 
   assert(top.title === "Home Is Her Name", "the all-time merge does not put the 103-view post back on top");
 });
 
-test("manual schedule badge marks David's cards only", "Dec 7 (Batch 6): David asked for a MANUAL SCHEDULE label on the cards he must post himself, every TikTok card and any story whose concept names a sound for him to attach, so he knows not to wait on Muse", () => {
+test("manual schedule badge marks story cards only", "Dec 10, 2026: David moved the purple MANUAL SCHEDULE badge to the stories only, because he posts the stories himself so he can add a platform viral/popular sound at posting time; TikTok cards run through Buffer now and winner cross-posts run on Muse's paths, so no non-story card is his anymore (supersedes the Dec 7 Batch 6 scope)", () => {
   includes(app, "MANUAL SCHEDULE", "the badge text is gone");
   includes(app, "manualBadge(s, clip)", "slot cards no longer render the badge");
-  const b6 = batch6();
-  assert(b6.isManualSlot(["TikTok"], "post", "") === true, "a TikTok card must be manual");
-  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: none") === false, "a story with no sound is Muse's to post");
-  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: \"Gratitude\" by Brandon Lake, attach in the app") === true, "a story naming a platform sound must be manual");
-  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight") === true, "an explicit MANUAL flag must mark the card");
-  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "Winner cross-post") === false, "a plain cross-post stays Muse's");
-  // Platform-specific legs (David, Dec 7, 2026): when only one leg of a
-  // cross-post is his, the purple badge must say which one.
   includes(app, "function manualLegs(platforms, slotType, conceptIdea)", "the manual-legs resolver is gone");
-  includes(app, "MANUAL SCHEDULE \\u2014 ", "the badge no longer names the manual platform");
+  const b6 = batch6();
+  // Badge PRESENT on story cards: every story slot is David's,
+  // whatever its concept says (verse, check-in, pointer alike).
+  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: none") === true, "a story card must be manual even with no sound named, David adds the sound when he posts it");
+  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "SOUND: \"Gratitude\" by Brandon Lake, attach in the app") === true, "a story naming a platform sound must be manual");
+  assert(b6.isManualSlot(["Instagram", "Facebook"], "story", "") === true, "a plain story card must be manual");
+  // Badge ABSENT on TikTok cards: Buffer posts those now.
+  assert(b6.isManualSlot(["TikTok"], "post", "") === false, "a TikTok card must NOT be manual anymore, Buffer runs it");
+  // Badge ABSENT on winner cross-post cards, even when a concept
+  // still carries an old MANUAL line or a platform-specific flag.
+  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "Winner cross-post") === false, "a plain cross-post stays Muse's");
+  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight") === false, "an explicit MANUAL flag on a non-story card must NOT mark it anymore");
+  assert(b6.isManualSlot(["Instagram", "Facebook", "YouTube"], "post", "YOU POST THIS ONE \u2014 Instagram tonight") === false, "a YOU POST line on a non-story card must NOT mark it anymore");
+  // Manual legs follow the same rule, so the Posted tap (which needs
+  // every leg manual) works on story cards and nowhere else, and no
+  // platform-specific badge variant can appear on a non-story card.
   const xp = ["Instagram", "Facebook", "YouTube"];
-  assert(JSON.stringify(b6.manualLegs(xp, "post", "YOU POST THIS ONE \u2014 Instagram tonight is David's hand-post test.")) === '["Instagram"]', "tonight's cross-post must resolve to Instagram only");
-  assert(JSON.stringify(b6.manualLegs(xp, "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight")) === '["Instagram"]', "a MANUAL line naming Instagram must resolve to Instagram only");
+  assert(JSON.stringify(b6.manualLegs(xp, "post", "MANUAL SCHEDULE: David posts the Instagram leg tonight")) === "[]", "a cross-post has no manual legs, not even one named leg");
   assert(JSON.stringify(b6.manualLegs(xp, "post", "Winner cross-post")) === "[]", "a plain cross-post has no manual legs");
-  assert(JSON.stringify(b6.manualLegs(["TikTok"], "post", "")) === '["TikTok"]', "a TikTok card is fully manual");
-  assert(JSON.stringify(b6.manualLegs(["Instagram", "Facebook"], "story", "SOUND: none")) === "[]", "a no-sound story has no manual legs");
+  assert(JSON.stringify(b6.manualLegs(["TikTok"], "post", "")) === "[]", "a TikTok card has no manual legs");
+  assert(JSON.stringify(b6.manualLegs(["Instagram", "Facebook"], "story", "SOUND: none")) === '["Instagram","Facebook"]', "a story card is manual on every leg, so its Posted tap works");
+  assert(JSON.stringify(b6.manualLegs(["Instagram", "Facebook"], "story", "")) === '["Instagram","Facebook"]', "every story leg is David's");
 });
 
 test("today at a glance renders today's slate with truthful statuses", "Dec 7 (Batch 6): David wanted the whole day in one look on Home, time order, with where each thing stands, tapping a row landing on its card", () => {
