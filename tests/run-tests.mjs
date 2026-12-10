@@ -621,5 +621,16 @@ test("card actions refresh only the touched card, no full-view flash", "Dec 9 (D
 });
 
 
+
+test("mission line wears the verse font, two points smaller", "Dec 9 (David, voice call): the mission phrase takes the Verse of the Day's letters, a point or two smaller; he settled on two points smaller. Verse text is 1.5rem gold semibold, so the mission is 1.33rem in the same gold and weight", () => {
+  const css = read("styles.css");
+  includes(css, ".home-verse-text { color: #e9a13b; font-size: 1.5rem;", "the verse text style changed; recheck the mission size against it");
+  const m = css.split(".home-mission {")[1].split("}")[0];
+  assert(m.includes("font-size: 1.33rem"), "the mission is no longer two points smaller than the verse");
+  assert(m.includes("color: #e9a13b"), "the mission no longer wears the verse gold");
+  assert(m.includes("font-weight: 600"), "the mission no longer wears the verse weight");
+});
+
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
