@@ -4171,7 +4171,7 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="videos">
       <span class="more-icon">🎬</span>
-      <span class="more-row-text"><strong>Music Videos</strong><br><span class="muted">Full songs built scene by scene, then premiered whole</span></span>
+      <span class="more-row-text"><strong>Music Videos</strong><br><span class="muted">Coming soon</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="updates">
@@ -4332,6 +4332,24 @@ async function renderMore() {
 // ---------------------------------------------------------------------------
 let currentVideoProjectId = null;
 
+// Coming Soon gate (David, Dec 10, 2026, evening): the built-in video
+// tool's quality is not good enough for full music videos, so the
+// section is paused while we line up a better tool (Kling). The tab
+// stays in More, but it opens on a Coming Soon landing page only —
+// the projects, parts, and workflow underneath are kept intact in
+// the database and in this file, and nobody can open them while the
+// gate is on. Flip this to false to bring the same workflow back.
+const MUSIC_VIDEOS_COMING_SOON = true;
+
+function renderVideosComingSoon() {
+  view().innerHTML = `<h2 class="section-title">Music Videos</h2>
+    <div class="card" style="text-align:center;padding:28px 18px">
+      <div style="font-size:2.4rem">🎬</div>
+      <h3 style="margin-top:10px">Coming Soon</h3>
+      <div class="muted" style="margin-top:8px">Full music videos are on the way. We are upgrading the video tool behind them so the quality matches the songs. The projects are saved and this section opens when the new tool is ready.</div>
+    </div>`;
+}
+
 function fmtSecRange(a, b) {
   const f = (s) => {
     const n = Math.round(Number(s || 0));
@@ -4407,6 +4425,7 @@ function projectStatusLabel(status) {
 }
 
 async function renderVideos() {
+  if (MUSIC_VIDEOS_COMING_SOON) { renderVideosComingSoon(); return; }
   view().innerHTML = `<h2 class="section-title">Music Videos</h2><div class="empty">Loading projects...</div>`;
   const { data: projects } = await supa
     .from("video_projects")
@@ -4503,6 +4522,7 @@ function fullVideoCard(project, scenes, clipMap) {
 }
 
 async function renderVideoProject() {
+  if (MUSIC_VIDEOS_COMING_SOON) { renderVideosComingSoon(); return; }
   if (!currentVideoProjectId) { renderTab("videos"); return; }
   view().innerHTML = `<h2 class="section-title">Music Videos</h2><div class="empty">Loading the project...</div>`;
   const { data: project } = await supa

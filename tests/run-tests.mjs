@@ -720,5 +720,18 @@ test("full video card stays locked until every part is approved", "Dec 10, 2026 
   includes(app, "fullVideoUnlocked(scenes)", "the Full Video card no longer checks the lock");
 });
 
+test("music videos gated to coming soon", "Dec 10, 2026 evening (David): the built-in tool's quality is not good enough for full music videos, so the section pauses behind a Coming Soon landing page while a better tool (Kling) is lined up. The tab stays in More and the projects/workflow stay intact underneath; nobody can open a project while the gate is on", () => {
+  includes(app, "const MUSIC_VIDEOS_COMING_SOON = true", "the Coming Soon gate is off or missing");
+  includes(app, "function renderVideosComingSoon()", "the Coming Soon landing page is gone");
+  includes(app, "<h3 style=\"margin-top:10px\">Coming Soon</h3>", "the landing page no longer says Coming Soon");
+  const rv = app.indexOf("async function renderVideos()");
+  const gate = app.indexOf("if (MUSIC_VIDEOS_COMING_SOON) { renderVideosComingSoon(); return; }", rv);
+  assert(gate !== -1 && gate < app.indexOf('from("video_projects")'), "renderVideos must show Coming Soon before it ever reads the projects");
+  const rp = app.indexOf("async function renderVideoProject()");
+  assert(app.indexOf("if (MUSIC_VIDEOS_COMING_SOON) { renderVideosComingSoon(); return; }", rp) !== -1, "the project view must also be gated to Coming Soon");
+  includes(app, "function sceneCard(scene, clipMap)", "the part-card workflow was deleted instead of kept underneath the gate");
+  includes(app, "function fullVideoCard(project, scenes, clipMap)", "the Full Video card was deleted instead of kept underneath the gate");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-10-music-videos-coming-soon", title: "Music Videos: coming soon", date: "Dec 10, 2026",
+    body: "The Music Videos section is paused for now and shows a Coming Soon page. We are upgrading the video tool behind the full music videos so the quality matches the songs. The projects and parts are saved, and the section will open with the same workflow when the new tool is ready." },
   { id: "2026-12-10-music-videos", title: "New: Music Videos, whole songs built scene by scene", date: "Dec 10, 2026",
     body: "More now has a Music Videos section. A full song becomes one project: the story is broken into parts in song order, each part gets its concept on its card for approval first, and only after a concept is approved does its Request clip button appear, so nothing builds early. The parts post one a day through the flagship week, then stitch into the complete horizontal video, which premieres at the end of the week; the Full Video card stays locked until every part is approved. First project: Impartial, from A.I.M., four parts, all at Concept review, with its scene bible and continuity locks on the project page." },
   { id: "2026-12-10-story-image-caption", title: "Stories are an image now, with their caption on the card", date: "Dec 10, 2026",
