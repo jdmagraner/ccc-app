@@ -1439,3 +1439,16 @@ html[data-theme="light"] .linklike { color: var(--accent); }
 }
 .verse-gate-btn:disabled { opacity: 0.6; }
 .verse-gate-note { color: rgba(245, 240, 232, 0.65); font-size: 0.85rem; margin-top: 14px; }
+
+/* Music Videos (Dec 10, 2026): project progress bar and the scene
+   bible's continuity-lock checklist. Parts stack vertically in song
+   order, phone first, like every other card list in the app. */
+.mv-progress {
+  height: 8px; border-radius: 999px; overflow: hidden;
+  background: rgba(127, 127, 127, 0.25); margin: 10px 0 6px;
+}
+.mv-progress-fill { height: 100%; border-radius: 999px; background: #e9a13b; }
+.mv-project { cursor: pointer; }
+.bible-check { list-style: none; padding: 0; margin: 8px 0 0; }
+.bible-check li { position: relative; padding: 4px 0 4px 28px; }
+.bible-check li::before { content: "☐"; position: absolute; left: 4px; }

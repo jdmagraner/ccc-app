@@ -325,7 +325,7 @@ async function init() {
   // A notification tap can land on ?tab=chat etc. (see sw.js).
   const tabParam = new URLSearchParams(window.location.search).get("tab");
   if (["home", "clips", "calendar", "decisions", "chat", "more",
-       "analytics", "plan", "archived", "updates"].includes(tabParam)) {
+       "analytics", "plan", "archived", "updates", "videos", "videoproject"].includes(tabParam)) {
     currentTab = tabParam;
   } else {
     // Pull-to-refresh reload: resume the tab the pull happened on.
@@ -336,7 +336,7 @@ async function init() {
         const saved = JSON.parse(raw);
         if (saved && Date.now() - saved.t < 120000 &&
             ["home", "clips", "calendar", "decisions", "chat", "more",
-             "analytics", "plan", "archived", "updates", "outreach"].includes(saved.tab)) {
+             "analytics", "plan", "archived", "updates", "outreach", "videos", "videoproject"].includes(saved.tab)) {
           currentTab = saved.tab;
         }
       }
@@ -599,7 +599,7 @@ function renderTab(tab) {
   // over, Apple style. Re-renders of the same tab and
   // jumps within More (Analytics, Weekly Plan) do not animate.
   const order = ["home", "clips", "calendar", "decisions", "chat", "more"];
-  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" || t === "outreach" || t === "fame" ? "more" : t);
+  const norm = (t) => (t === "analytics" || t === "plan" || t === "archived" || t === "updates" || t === "outreach" || t === "fame" || t === "videos" || t === "videoproject" ? "more" : t);
   const oi = order.indexOf(norm(currentTab));
   const ni = order.indexOf(norm(tab));
   if (oi >= 0 && ni >= 0 && oi !== ni) {
@@ -617,7 +617,7 @@ function renderTab(tab) {
   );
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
-     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach, fame: renderFame })[tab]();
+     analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach, fame: renderFame, videos: renderVideos, videoproject: renderVideoProject })[tab]();
   if (renderPromise && renderPromise.catch) {
     renderPromise.then(() => {
       if (keepPlace) restorePlace(keepPlace);
@@ -4169,6 +4169,11 @@ async function renderMore() {
       <span class="more-row-text"><strong>Wall of Fame</strong><br><span class="muted">The best of CCC so far: top post, biggest day, fan love</span></span>
       <span class="alert-arrow">›</span>
     </div>
+    <div class="alert-row" data-goto="videos">
+      <span class="more-icon">🎬</span>
+      <span class="more-row-text"><strong>Music Videos</strong><br><span class="muted">Full songs built scene by scene, then premiered whole</span></span>
+      <span class="alert-arrow">›</span>
+    </div>
     <div class="alert-row" data-goto="updates">
       <span class="more-icon">✨</span>
       <span class="more-row-text"><strong>App Updates</strong><br><span class="muted">What changed in the app, newest first</span></span>
@@ -4303,5 +4308,331 @@ async function renderMore() {
     if (!error) e.target.reset();
   });
 }
+
+// MUSIC-VIDEOS-BEGIN
+// ---------------------------------------------------------------------------
+// Music Videos (David, Dec 10, 2026): a new area under More for the
+// full-song video projects. One song is broken into parts (scenes) in
+// song order; each part is built as a short-form clip from its section
+// of the song, posted through the flagship week, and then the same
+// masters stitch into the complete horizontal music video, which
+// premieres at the end of the week. Masters are horizontal 16:9 with
+// the story action center-framed, so each part also trims to a
+// vertical 9:16 short without losing the story.
+//
+// The parts reuse the clip language David already knows: every part
+// card starts at Concept review with its concept on it, moves through
+// the same six stages, and nothing builds before its concept is
+// approved. ONE deliberate exception to the daily flow lives here and
+// only here (David, Dec 10, 2026): a part card carries a Request clip
+// button, and it appears ONLY after that part's concept is approved —
+// tapping it is what asks for the build. The daily clips flow has no
+// such button and is untouched. The Full Video card stays locked
+// until every part is at least Approved.
+// ---------------------------------------------------------------------------
+let currentVideoProjectId = null;
+
+function fmtSecRange(a, b) {
+  const f = (s) => {
+    const n = Math.round(Number(s || 0));
+    return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  };
+  return f(a) + "–" + f(b);
+}
+
+function sceneConceptState(scene) {
+  if (!scene || !scene.concept) return null;
+  switch (scene._conceptVerb) {
+    case "concept_approve": return { label: "Concept approved", actionable: false, pill: "pill-approved" };
+    case "concept_decline": return { label: "Concept declined", actionable: false, pill: "pill-declined" };
+    case "concept_edit": return { label: "Edited, needs approval", actionable: true, pill: "pill-ready" };
+    default: return { label: "Concept review", actionable: true, pill: "pill-ready" };
+  }
+}
+
+function sceneStageIndex(scene) {
+  if (!scene) return 0;
+  if (scene.status === "posted") return 5;
+  const cs = sceneConceptState(scene);
+  if (cs && cs.actionable) return 0;
+  switch (scene.status) {
+    case "scheduled": return 4;
+    case "approved": return 3;
+    case "ready": return 2;
+    case "declined": return scene._conceptVerb === "concept_decline" ? 0 : 2;
+    case "building": return scene._conceptVerb === "concept_approve" ? 1 : 0;
+    default: return scene._conceptVerb === "concept_approve" ? 1 : 0;
+  }
+}
+
+function sceneStatusBar(scene) {
+  const idx = sceneStageIndex(scene);
+  return `<div class="status-bar">${STAGES.map((label, i) => `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`).join("")}</div>`;
+}
+
+// The Request clip button's one rule (David, Dec 10, 2026): it exists
+// only on a part whose concept is approved and whose build has not
+// been requested yet. Before approval it is absent, not greyed.
+function sceneRequestVisible(scene) {
+  if (!scene) return false;
+  return scene._conceptVerb === "concept_approve" && scene.status === "requested";
+}
+
+function sceneAtLeastApproved(scene) {
+  return !!scene && ["approved", "scheduled", "posted"].includes(scene.status);
+}
+
+function fullVideoUnlocked(scenes) {
+  return Array.isArray(scenes) && scenes.length > 0 && scenes.every(sceneAtLeastApproved);
+}
+
+function fullVideoLockReason(scenes) {
+  if (!Array.isArray(scenes) || !scenes.length) return "No parts yet";
+  const waiting = scenes.find((s) => !sceneAtLeastApproved(s));
+  return waiting ? `Waiting on Part ${waiting.part_number} approval` : "";
+}
+
+function projectProgress(scenes) {
+  const list = Array.isArray(scenes) ? scenes : [];
+  return {
+    total: list.length,
+    approved: list.filter(sceneAtLeastApproved).length,
+    built: list.filter((s) => !!s.clip_id || ["ready", "approved", "scheduled", "posted"].includes(s.status)).length,
+    posted: list.filter((s) => s.status === "posted").length,
+  };
+}
+
+function projectStatusLabel(status) {
+  return ({ planning: "Planning", in_production: "In production", posting_week: "Posting week", premiered: "Premiered" })[status] || "Planning";
+}
+
+async function renderVideos() {
+  view().innerHTML = `<h2 class="section-title">Music Videos</h2><div class="empty">Loading projects...</div>`;
+  const { data: projects } = await supa
+    .from("video_projects")
+    .select("*, songs(title, album)")
+    .order("created_at", { ascending: true });
+  const { data: scenes } = await supa
+    .from("video_scenes")
+    .select("id, project_id, part_number, status, clip_id")
+    .order("part_number", { ascending: true });
+  const byProject = {};
+  for (const s of scenes || []) (byProject[s.project_id] = byProject[s.project_id] || []).push(s);
+  view().innerHTML = `<h2 class="section-title">Music Videos</h2>
+    <div class="muted" style="margin-bottom:10px">A whole song, built part by part. Each part posts on its day of the flagship week; then the parts stitch into the full video and it premieres.</div>` +
+    ((projects && projects.length) ? projects.map((p) => {
+      const prog = projectProgress(byProject[p.id] || []);
+      const pct = prog.total ? Math.round((prog.approved / prog.total) * 100) : 0;
+      return `
+      <div class="card mv-project" data-video-project="${p.id}">
+        <div class="row between">
+          <h3>${esc(p.title)}</h3>
+          ${talkButton("project", p.id, p.title)}
+        </div>
+        <div class="muted">${esc(p.songs?.album || "")}${p.songs?.album ? " · " : ""}${esc(projectStatusLabel(p.status))}${p.premiere_at ? ` · Premiere ${esc(new Date(p.premiere_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}` : ""}</div>
+        <div class="mv-progress"><div class="mv-progress-fill" style="width:${pct}%"></div></div>
+        <div class="muted">${prog.approved} of ${prog.total} parts approved · ${prog.built} built · ${prog.posted} posted</div>
+      </div>`;
+    }).join("") : `<div class="empty">No music video projects yet. The first one lands here when Muse sets it up.</div>`);
+  view().querySelectorAll("[data-video-project]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-talk]")) return;
+      currentVideoProjectId = el.dataset.videoProject;
+      renderTab("videoproject");
+    });
+  });
+}
+
+function sceneCard(scene, clipMap) {
+  const cs = sceneConceptState(scene);
+  const clip = scene.clip_id ? clipMap[scene.clip_id] : null;
+  const blocked = !!(cs && cs.actionable);
+  return `
+  <div class="card" id="card-scene-${scene.id}">
+    <div class="row between">
+      <h3>Part ${scene.part_number} — ${esc(scene.title)}</h3>
+      ${talkButton("scene", scene.id, `Part ${scene.part_number} — ${scene.title}`)}
+    </div>
+    <div class="muted">${esc(scene.section_label || "")} · ${fmtSecRange(scene.start_sec, scene.end_sec)} of the song</div>
+    ${sceneStatusBar(scene)}
+    ${cs ? `
+    <div class="copy-box">
+      <div class="row between copy-head"><strong>Concept</strong><span class="pill ${cs.pill}">${cs.label}</span></div>
+      <div class="copy-line idea-line"><span class="copy-k">Scene</span> ${esc(scene.concept)}</div>
+      ${cs.actionable ? `
+      <div class="row" style="margin-top:8px">
+        <button class="primary small" data-scene-concept-approve="${scene.id}">Approve concept</button>
+        <button class="ghost small" data-scene-concept-decline="${scene.id}">Decline</button>
+        <button class="ghost small" data-scene-concept-edit="${scene.id}">Edit</button>
+      </div>
+      <div id="sceneedit-${scene.id}"></div>` : ""}
+    </div>` : ""}
+    ${sceneRequestVisible(scene) ? `
+    <div class="row" style="margin-top:10px">
+      <button class="primary" data-scene-request="${scene.id}">Request clip</button>
+    </div>` : ""}
+    ${scene.status === "building" && !clip ? `<div class="muted" style="margin-top:8px">Build requested. The finished part lands on this card for approval.</div>` : ""}
+    ${clip && !blocked && clip._signedUrl ? mediaTag(clip) : ""}
+    ${clip && !blocked ? downloadRow(clip) : ""}
+  </div>`;
+}
+
+function fullVideoCard(project, scenes, clipMap) {
+  const unlocked = fullVideoUnlocked(scenes);
+  const full = project.full_video_clip_id ? clipMap[project.full_video_clip_id] : null;
+  if (!unlocked) {
+    return `
+  <div class="card" id="card-fullvideo-${project.id}">
+    <div class="row between">
+      <h3>Full Video</h3>
+      ${talkButton("project", project.id, `${project.title} — Full Video`)}
+    </div>
+    <div class="muted">Locked. ${esc(fullVideoLockReason(scenes))}. When every part is approved, the parts stitch into the full horizontal video here; it gets its own approval, then its premiere date.</div>
+  </div>`;
+  }
+  return `
+  <div class="card" id="card-fullvideo-${project.id}">
+    <div class="row between">
+      <h3>Full Video</h3>
+      ${talkButton("project", project.id, `${project.title} — Full Video`)}
+    </div>
+    <div class="muted">Every part is approved, so the package is complete.${project.premiere_at ? ` Premiere: ${esc(new Date(project.premiere_at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}.` : " The premiere date is set once the stitched master is approved."}</div>
+    ${full && full._signedUrl ? mediaTag(full) : `<div class="muted" style="margin-top:8px">The stitched master lands here for its own approval as soon as it is assembled from the approved parts.</div>`}
+    ${full ? downloadRow(full) : ""}
+  </div>`;
+}
+
+async function renderVideoProject() {
+  if (!currentVideoProjectId) { renderTab("videos"); return; }
+  view().innerHTML = `<h2 class="section-title">Music Videos</h2><div class="empty">Loading the project...</div>`;
+  const { data: project } = await supa
+    .from("video_projects")
+    .select("*, songs(title, album)")
+    .eq("id", currentVideoProjectId)
+    .maybeSingle();
+  if (!project) {
+    view().innerHTML = `<h2 class="section-title">Music Videos</h2><div class="empty">That project is not there anymore.</div>`;
+    return;
+  }
+  const { data: scenes } = await supa
+    .from("video_scenes")
+    .select("*")
+    .eq("project_id", project.id)
+    .order("part_number", { ascending: true });
+  const list = scenes || [];
+  const sceneIds = list.map((s) => s.id);
+  if (sceneIds.length) {
+    const { data: acts } = await supa
+      .from("actions")
+      .select("*")
+      .eq("card_type", "scene")
+      .in("card_id", sceneIds)
+      .in("verb", ["concept_approve", "concept_decline", "concept_edit", "edit"])
+      .order("created_at", { ascending: false });
+    for (const a of acts || []) {
+      const s = list.find((x) => x.id === a.card_id);
+      if (s && !s._conceptVerb && a.verb.startsWith("concept")) s._conceptVerb = a.verb;
+    }
+  }
+  // Linked part clips (and the stitched master, once it exists) ride
+  // the existing clips machinery: same storage, thumbnails, downloads.
+  const clipIds = [...new Set([...list.map((s) => s.clip_id), project.full_video_clip_id].filter(Boolean))];
+  const clipMap = {};
+  if (clipIds.length) {
+    const { data: clips } = await supa.from("clips").select("*").in("id", clipIds);
+    for (const c of clips || []) clipMap[c.id] = c;
+    const paths = [...new Set((clips || []).map((c) => c.storage_path).filter(Boolean).flatMap((p) => [p, thumbPath(p)]))];
+    if (paths.length) {
+      const { data: signed } = await supa.storage.from("clips").createSignedUrls(paths, 3600);
+      const byPath = {};
+      for (const s of signed || []) if (s.path && s.signedUrl) byPath[s.path] = s.signedUrl;
+      for (const c of clips || []) {
+        if (byPath[c.storage_path]) c._signedUrl = byPath[c.storage_path];
+        if (byPath[thumbPath(c.storage_path)]) c._thumbUrl = byPath[thumbPath(c.storage_path)];
+        clipsCache[c.id] = c;
+      }
+    }
+    await Promise.all((clips || []).filter((c) => ["ready", "approved", "scheduled", "posted"].includes(c.status)).map(async (c) => {
+      const { data: dl } = await supa.storage.from("clips").createSignedUrl(c.storage_path, 3600, { download: true });
+      if (dl?.signedUrl) c._downloadUrl = dl.signedUrl;
+    }));
+  }
+  const bible = project.bible || {};
+  const locks = Array.isArray(bible.locks) ? bible.locks : [];
+  const characters = Array.isArray(bible.characters) ? bible.characters : [];
+  const locations = Array.isArray(bible.locations) ? bible.locations : [];
+  const notes = Array.isArray(bible.notes) ? bible.notes : [];
+  const prog = projectProgress(list);
+  const pct = prog.total ? Math.round((prog.approved / prog.total) * 100) : 0;
+  view().innerHTML = `
+    <button class="ghost small" data-videos-back="1">‹ All projects</button>
+    <h2 class="section-title">${esc(project.title)} — Music Video</h2>
+    <div class="card">
+      <div class="muted">${esc(project.songs?.album || "")}${project.songs?.album ? " · " : ""}${esc(projectStatusLabel(project.status))} · Horizontal master, center-safe for vertical</div>
+      <div class="mv-progress"><div class="mv-progress-fill" style="width:${pct}%"></div></div>
+      <div class="muted">${prog.approved} of ${prog.total} parts approved · ${prog.built} built · ${prog.posted} posted</div>
+      ${project.storyline ? `<h3 style="margin-top:12px">The story</h3><div>${esc(project.storyline)}</div>` : ""}
+    </div>
+    <div class="card">
+      <h3>Scene bible — continuity locks</h3>
+      <div class="muted">Locked before Part 1 posts. Any rebuild of a part re-checks every lock.</div>
+      ${locks.length ? `<ul class="bible-check">${locks.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+      ${characters.length ? `<div class="copy-line" style="margin-top:8px"><span class="copy-k">People</span></div>${characters.map((c) => `<div style="margin-top:4px">${esc(c)}</div>`).join("")}` : ""}
+      ${locations.length ? `<div class="copy-line" style="margin-top:8px"><span class="copy-k">Places</span></div>${locations.map((c) => `<div style="margin-top:4px">${esc(c)}</div>`).join("")}` : ""}
+      ${bible.look ? `<div class="copy-line" style="margin-top:8px"><span class="copy-k">Look</span></div><div style="margin-top:4px">${esc(bible.look)}</div>` : ""}
+      ${notes.length ? `<div class="copy-line" style="margin-top:8px"><span class="copy-k">Notes</span></div>${notes.map((n) => `<div style="margin-top:4px">${esc(n)}</div>`).join("")}` : ""}
+    </div>
+    ${list.map((s) => sceneCard(s, clipMap)).join("")}
+    ${fullVideoCard(project, list, clipMap)}`;
+}
+
+document.addEventListener("click", async (e) => {
+  const back = e.target.closest("[data-videos-back]");
+  if (back) { renderTab("videos"); return; }
+  const reqBtn = e.target.closest("[data-scene-request]");
+  if (reqBtn) {
+    const id = reqBtn.dataset.sceneRequest;
+    await supa.from("video_scenes").update({ status: "building" }).eq("id", id);
+    await logAction("request", "scene", id, "Clip build requested from Music Videos (concept approved).");
+    rerenderKeepingPlace(renderVideoProject);
+    return;
+  }
+  const scApprove = e.target.closest("[data-scene-concept-approve]");
+  if (scApprove) {
+    await logAction("concept_approve", "scene", scApprove.dataset.sceneConceptApprove, null);
+    rerenderKeepingPlace(renderVideoProject);
+    return;
+  }
+  const scDecline = e.target.closest("[data-scene-concept-decline]");
+  if (scDecline) {
+    await logAction("concept_decline", "scene", scDecline.dataset.sceneConceptDecline, null);
+    rerenderKeepingPlace(renderVideoProject);
+    return;
+  }
+  const scEdit = e.target.closest("[data-scene-concept-edit]");
+  if (scEdit) {
+    const id = scEdit.dataset.sceneConceptEdit;
+    const host = document.getElementById(`sceneedit-${id}`);
+    if (!host) return;
+    host.innerHTML = `
+      <div style="margin-top:6px">
+        <label class="copy-k">Edit notes</label>
+        <textarea id="sce-note-${id}" rows="3" placeholder="What should change?"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" data-scene-concept-save="${id}">Save changes</button>
+        </div>
+      </div>`;
+    return;
+  }
+  const scSave = e.target.closest("[data-scene-concept-save]");
+  if (scSave) {
+    const id = scSave.dataset.sceneConceptSave;
+    const note = document.getElementById(`sce-note-${id}`)?.value.trim();
+    if (!note) return;
+    await logAction("concept_edit", "scene", id, note);
+    rerenderKeepingPlace(renderVideoProject);
+  }
+});
+// MUSIC-VIDEOS-END
 
 init();

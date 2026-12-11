@@ -49,10 +49,14 @@ test("no merge-conflict markers", "a stray marker in a hand-uploaded file would 
   }
 });
 
-test("no Request button: cards start at Concept review with the concept box", "Dec 7 late (David): 'I can't tell what I am requesting. The starting stage of the clip cards should be Concept review with the concept summary or idea.' The Request clip/story button and its handler are removed; a planned card shows the Concept box from the start", () => {
-  excludes(app, "data-request", "the Request button came back");
+test("no Request button: cards start at Concept review with the concept box", "Dec 7 late (David): 'I can't tell what I am requesting. The starting stage of the clip cards should be Concept review with the concept summary or idea.' The Request clip/story button and its handler are removed; a planned card shows the Concept box from the start. Dec 10, 2026 (David): ONE scoped exception — inside the new Music Videos section only, a part card carries a Request clip button that appears only after its concept is approved. The exclusion is therefore scoped to the app outside the MUSIC-VIDEOS markers, the same way the MANUAL SCHEDULE badge test was rescoped on Dec 10", () => {
+  const mvStart = app.indexOf("// MUSIC-VIDEOS-BEGIN");
+  const mvEnd = app.indexOf("// MUSIC-VIDEOS-END");
+  assert(mvStart !== -1 && mvEnd > mvStart, "the Music Videos block markers are missing, so the Request exclusion cannot be scoped");
+  const outside = app.slice(0, mvStart) + app.slice(mvEnd);
+  excludes(outside, "data-request", "the Request button came back outside Music Videos");
   excludes(app, "Request story", "the Request story button came back");
-  excludes(app, "Request clip", "the Request clip button came back");
+  excludes(outside, "Request clip", "the Request clip button came back outside Music Videos");
   includes(app, "The concept summary for this", "planned cards no longer carry the concept box");
 });
 
@@ -651,6 +655,70 @@ test("story cards deliver an image with a story caption line", "Dec 10: David po
   includes(css, ".card img.card-img", "story image styling missing from the card");
 });
 
+
+test("music videos section renders from More", "Dec 10, 2026 (David): the Music Videos area ships under More (🎬, above App Updates) with a project list (status + parts progress) and a project view (storyline, bible checklist, part cards in song order, Full Video card); the daily clips flow must stay untouched", () => {
+  includes(app, "function renderVideos()", "the Music Videos project list is gone");
+  includes(app, "function renderVideoProject()", "the Music Videos project view is gone");
+  includes(app, 'from("video_projects")', "the project list no longer reads video_projects");
+  includes(app, 'from("video_scenes")', "the project view no longer reads video_scenes");
+  includes(app, 'videos: renderVideos, videoproject: renderVideoProject', "the Music Videos views are not wired into the tab renderer");
+  const row = app.indexOf('data-goto="videos"');
+  const upd = app.indexOf('data-goto="updates"');
+  assert(row !== -1 && upd !== -1 && row < upd, "the Music Videos row in More must sit above App Updates");
+  includes(app, "function projectProgress(scenes)", "the parts progress helper is gone");
+  includes(app, 'class="mv-progress"', "the parts progress bar no longer renders");
+  const css = read("styles.css");
+  includes(css, ".mv-progress {", "progress bar styling missing");
+  includes(css, ".bible-check {", "continuity checklist styling missing");
+});
+
+test("scene Request clip button appears only after concept approval", "Dec 10, 2026 (David): on a Music Videos part card the Request clip button appears ONLY after the part's concept is approved; before that it is absent, not greyed. It is the one scoped exception to the removed daily-flow Request button", () => {
+  const grab = (name) => {
+    const m = app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
+    assert(m, `could not extract ${name}`);
+    return m[0];
+  };
+  const factory = new Function(`
+    ${grab("sceneConceptState")}
+    ${grab("sceneRequestVisible")}
+    return { sceneRequestVisible };`);
+  const { sceneRequestVisible } = factory();
+  assert(sceneRequestVisible({ concept: "idea", status: "requested" }) === false, "the button shows before any concept decision");
+  assert(sceneRequestVisible({ concept: "idea", status: "requested", _conceptVerb: "concept_edit" }) === false, "the button shows while an edit still needs approval");
+  assert(sceneRequestVisible({ concept: "idea", status: "requested", _conceptVerb: "concept_decline" }) === false, "the button shows on a declined concept");
+  assert(sceneRequestVisible({ concept: "idea", status: "requested", _conceptVerb: "concept_approve" }) === true, "the button is missing after concept approval");
+  assert(sceneRequestVisible({ concept: "idea", status: "building", _conceptVerb: "concept_approve" }) === false, "the button lingers after the build was already requested");
+  includes(app, 'data-scene-request="${scene.id}"', "the scene request button is not rendered");
+  includes(app, "${sceneRequestVisible(scene) ?", "the scene card does not gate the button on concept approval");
+  includes(app, 'logAction("request", "scene", id', "tapping the button no longer logs the scene build request");
+});
+
+test("full video card stays locked until every part is approved", "Dec 10, 2026 (spec): the Full Video card is locked until all parts are at least Approved, with the reason in plain words; only then does it carry the stitched master through its own approval and premiere scheduling", () => {
+  const grab = (name) => {
+    const m = app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
+    assert(m, `could not extract ${name}`);
+    return m[0];
+  };
+  const factory = new Function(`
+    ${grab("sceneAtLeastApproved")}
+    ${grab("fullVideoUnlocked")}
+    ${grab("fullVideoLockReason")}
+    return { fullVideoUnlocked, fullVideoLockReason };`);
+  const { fullVideoUnlocked, fullVideoLockReason } = factory();
+  const scenes = [
+    { part_number: 1, status: "approved" },
+    { part_number: 2, status: "ready" },
+    { part_number: 3, status: "approved" },
+    { part_number: 4, status: "posted" },
+  ];
+  assert(fullVideoUnlocked(scenes) === false, "the full video unlocked while Part 2 was still in clip review");
+  assert(fullVideoLockReason(scenes) === "Waiting on Part 2 approval", `the lock reason should name the waiting part, got: ${fullVideoLockReason(scenes)}`);
+  scenes[1].status = "scheduled";
+  assert(fullVideoUnlocked(scenes) === true, "the full video stayed locked with every part at least approved");
+  assert(fullVideoUnlocked([]) === false, "an empty project must read locked");
+  includes(app, "function fullVideoCard(project, scenes, clipMap)", "the Full Video card is gone");
+  includes(app, "fullVideoUnlocked(scenes)", "the Full Video card no longer checks the lock");
+});
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-10-music-videos", title: "New: Music Videos, whole songs built scene by scene", date: "Dec 10, 2026",
+    body: "More now has a Music Videos section. A full song becomes one project: the story is broken into parts in song order, each part gets its concept on its card for approval first, and only after a concept is approved does its Request clip button appear, so nothing builds early. The parts post one a day through the flagship week, then stitch into the complete horizontal video, which premieres at the end of the week; the Full Video card stays locked until every part is approved. First project: Impartial, from A.I.M., four parts, all at Concept review, with its scene bible and continuity locks on the project page." },
   { id: "2026-12-10-story-image-caption", title: "Stories are an image now, with their caption on the card", date: "Dec 10, 2026",
     body: "Story cards now carry the finished story as a still image, not a video clip: tap Download image, post the image yourself, and add your sound in the app, and the story runs as long as the song instead of as long as a short clip. Every story card also shows its story caption, one short line that rides with the concept approval, with a Copy caption button next to the download, so posting a story is: download the image, copy the caption, add your sound, post, tap Posted." },
   { id: "2026-12-10-manual-badge-stories-only", title: "The purple MANUAL SCHEDULE badge lives on the stories now", date: "Dec 10, 2026",
