@@ -566,17 +566,25 @@ test("workflow order: a clip can never outrun its concept", "Dec 7 (David, workf
     ${grab("stageIndex")}
     return { stageIndex, conceptBlocksClip };`);
   const { stageIndex, conceptBlocksClip } = factory();
-  const story = { slot_type: "story", platform: "Instagram / Facebook" };
+  const post = { slot_type: "post", platform: "TikTok" };
   const pending = { status: "ready", caption: "x", _conceptIdea: "idea", storage_path: "a/b.mp4" };
-  assert(conceptBlocksClip(pending, story) === true, "an unapproved concept must block the clip");
-  assert(stageIndex(pending, story) === 0, "a ready file with an unapproved concept must still read Concept review");
+  assert(conceptBlocksClip(pending, post) === true, "an unapproved concept must block the clip");
+  assert(stageIndex(pending, post) === 0, "a ready file with an unapproved concept must still read Concept review");
   const approved = { status: "building", caption: "x", _conceptIdea: "idea", _conceptVerb: "concept_approve" };
-  assert(stageIndex(approved, story) === 1, "concept approved + building must read Building");
+  assert(stageIndex(approved, post) === 1, "concept approved + building must read Building");
   const inReview = { status: "ready", caption: "x", _conceptIdea: "idea", _conceptVerb: "concept_approve", storage_path: "a/b.mp4" };
-  assert(stageIndex(inReview, story) === 2, "approved concept + ready clip must read Clip review");
+  assert(stageIndex(inReview, post) === 2, "approved concept + ready clip must read Clip review");
   const requested = { status: "requested" };
-  assert(stageIndex(requested, story) === 0, "a fresh card must read Concept review, its concept rides with it");
-  assert(stageIndex(null, story) === 0, "a planned slot starts at Concept review, its starting stage");
+  assert(stageIndex(requested, post) === 0, "a fresh card must read Concept review, its concept rides with it");
+  assert(stageIndex(null, post) === 0, "a planned slot starts at Concept review, its starting stage");
+  // Dec 15, 2026 (David): ALL story cards are pre-approved, no concept
+  // approval. A story is never concept-gated, and its stages are
+  // Building (0), Scheduled (1), Posted (2).
+  const story = { slot_type: "story", platform: "Instagram / Facebook" };
+  assert(conceptBlocksClip(pending, story) === false, "story cards are pre-approved: a concept never blocks a story");
+  assert(stageIndex({ status: "building" }, story) === 0, "a story being built reads Building");
+  assert(stageIndex({ status: "scheduled" }, story) === 1, "a story with its image on the card reads Scheduled");
+  assert(stageIndex({ status: "posted" }, story) === 2, "a posted story reads Posted");
   const xpost = { slot_type: "post", platform: "Instagram / Facebook / YouTube" };
   const winner = { status: "ready", caption: "x", _conceptIdea: "THE WINNER", storage_path: "a/b.mp4" };
   assert(conceptBlocksClip(winner, xpost) === false, "winner cross-posts are exempt: winning is the approval");

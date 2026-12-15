@@ -752,7 +752,7 @@ function statusPill(status) {
 function displayPill(clip, slot) {
   if (!clip) return statusPill(slot ? slot.status : "planned");
   const cs = conceptState(clip);
-  if (cs && cs.actionable) return `<span class="pill pill-ready">Concept review</span>`;
+  if (cs && cs.actionable && !(slot && slot.slot_type === "story")) return `<span class="pill pill-ready">Concept review</span>`;
   if (clip.status === "building" && !cs) {
     const t = slot && slot.scheduled_at ? new Date(slot.scheduled_at).getTime() : 0;
     if (t && t > Date.now()) return `<span class="pill pill-queued">Queued</span>`;
@@ -766,7 +766,19 @@ function displayPill(clip, slot) {
 // are dimmed but readable, so the next step is always visible.
 const STAGES = ["Concept review", "Building", "Clip review", "Approved", "Scheduled", "Posted"];
 
+// Story cards (David, Dec 15, 2026): ALL stories are pre-approved, no
+// concept approval ever. Their stage flow is Building, then Scheduled
+// (image on the card with Download, Copy caption, and Edit), then
+// Posted. No Concept review or Clip review bubbles on a story card.
+const STORY_STAGES = ["Building", "Scheduled", "Posted"];
+
 function stageIndex(clip, slot) {
+  if (slot && slot.slot_type === "story") {
+    if (!clip) return 0;
+    if (clip.status === "posted") return 2;
+    if (clip.status === "scheduled" || clip.status === "approved") return 1;
+    return 0;
+  }
   // Planned slot, no clip yet: the starting stage IS Concept review
   // (David, Dec 7, 2026, late: "the starting stage of the clip cards
   // should be Concept review with the concept summary or idea"), so
@@ -807,8 +819,10 @@ function statusBar(clip, slot) {
   const plats = slotPlatforms(slot);
   const legs = clip ? manualLegs(plats, slot ? slot.slot_type : null, clip._conceptIdea) : [];
   const allManual = !!clip && plats.length > 0 && legs.length >= plats.length;
-  return `<div class="status-bar">${STAGES.map((label, i) => {
-    if (i === 5 && clip && allManual && (clip.status === "approved" || clip.status === "scheduled")) {
+  const isStory = !!slot && slot.slot_type === "story";
+  const stages = isStory ? STORY_STAGES : STAGES;
+  return `<div class="status-bar">${stages.map((label, i) => {
+    if (i === stages.length - 1 && clip && allManual && (clip.status === "approved" || clip.status === "scheduled")) {
       return `<button class="stage stage-ahead stage-tap" data-mark-posted="${clip.id}" title="Tap once you have posted this yourself">Posted</button>`;
     }
     // Self-schedule tap (David, Dec 3, 2026): while David schedules
@@ -816,14 +830,14 @@ function statusBar(clip, slot) {
     // a button. He taps it right after scheduling in TikTok Studio and
     // the app registers the clip as scheduled; Muse then verifies the
     // post went live at its slot time and moves it to Posted.
-    if (i === 4 && clip && clip.status === "approved") {
+    if (!isStory && i === 4 && clip && clip.status === "approved") {
       return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once you have scheduled this post yourself">Scheduled</button>`;
     }
     // Approve from the status bar (David, Dec 3, 2026): the big Approve
     // button is gone; tapping the Approved stage on a clip in review
     // approves it, the same pattern as the Scheduled tap. While an
     // edit is pending (rebuilding), the stage stays a plain label.
-    if (i === 3 && clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, slot)) {
+    if (!isStory && i === 3 && clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, slot)) {
       return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this clip">Approved</button>`;
     }
     return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
@@ -1137,6 +1151,9 @@ function conceptState(c) {
 // are the one exception: winning the day IS their approval (David,
 // Dec 7, 2026), so their concept never gates the clip.
 function conceptBlocksClip(c, slot) {
+  // Story cards are pre-approved (David, Dec 15, 2026): a concept
+  // never gates a story's image.
+  if (slot && slot.slot_type === "story") return false;
   const cs = conceptState(c);
   if (!cs || !cs.actionable) return false;
   if (slot && slot.slot_type !== "story" && isCrossPost(slot)) return false;
@@ -1166,18 +1183,22 @@ function conceptSection(c, slot) {
   const parts = !isStory && !isXPost && c.caption ? splitCopy(c.caption) : null;
   return `
     <div class="copy-box">
-      <div class="row between copy-head"><strong>Concept</strong><span class="pill ${state.pill}">${state.label}</span></div>
+      <div class="row between copy-head"><strong>Concept</strong><span class="pill ${isStory ? "pill-approved" : state.pill}">${isStory ? "Pre-approved" : state.label}</span></div>
       ${c._conceptIdea ? `<div class="copy-line idea-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
       ${isStory && c.caption ? `<div class="copy-line"><span class="copy-k">Story caption</span> ${esc(c.caption)}</div>` : ""}
       ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
       ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}
       ${parts && parts.tags ? `<div class="copy-line"><span class="copy-k">Hashtags</span> ${esc(parts.tags)}</div>` : ""}
       ${!isStory && !isXPost && c.pinned_comment ? `<div class="copy-line"><span class="copy-k">Pinned comment</span> ${esc(c.pinned_comment)}</div>` : ""}
-      ${state.actionable ? `
+      ${isStory ? `
+      <div class="row" style="margin-top:8px">
+        <button class="ghost small" data-concept-edit="${c.id}" data-story="1">Edit</button>
+      </div>
+      <div id="conceptedit-${c.id}"></div>` : state.actionable ? `
       <div class="row" style="margin-top:8px">
         <button class="primary small" data-concept-approve="${c.id}">Approve concept</button>
         <button class="ghost small" data-concept-decline="${c.id}">Decline</button>
-        <button class="ghost small" data-concept-edit="${c.id}"${isStory ? ` data-story="1"` : ""}>Edit</button>
+        <button class="ghost small" data-concept-edit="${c.id}">Edit</button>
       </div>
       <div id="conceptedit-${c.id}"></div>` : ""}
     </div>`;
@@ -1278,16 +1299,20 @@ function slotCard(s, clip) {
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
         ${talkButton("slot", s.id, name)}
       </div>
-      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.status === "planned" || s.status === "requested" ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
+      <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.slot_type !== "story" && (s.status === "planned" || s.status === "requested") ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
       ${clip ? conceptSection(clip, s) : ""}
       ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) ? mediaTag(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? copyRow(clip) : ""}
-      ${!clip ? `
+      ${!clip && s.slot_type === "story" ? `
+        <div class="copy-box">
+          <div class="row between copy-head"><strong>Concept</strong><span class="pill pill-approved">Pre-approved</span></div>
+          <div class="copy-line">Stories are pre-approved (David, Dec 15, 2026). The image lands here as Scheduled, ready to download.</div>
+        </div>` : !clip ? `
         <div class="copy-box">
           <div class="row between copy-head"><strong>Concept</strong><span class="pill pill-ready">Concept review</span></div>
-          <div class="copy-line">The concept summary for this ${s.slot_type === "story" ? "story" : "post"} belongs here, so the idea can be approved before any media or final copy is made.</div>
+          <div class="copy-line">The concept summary for this post belongs here, so the idea can be approved before any media or final copy is made.</div>
         </div>` : ""}
       ${clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, s) ? `
         <div class="row" style="margin-top:10px">
@@ -1739,7 +1764,7 @@ async function renderHome() {
         const clip = todayClipMap[s.id];
         const manual = isManualSlot(slotPlatforms(s), s.slot_type, clip ? clip._conceptIdea : "");
         const cs = clip ? conceptState(clip) : null;
-        const status = glanceStatus(s.status, clip ? clip.status : null, !!(cs && cs.actionable), manual);
+        const status = glanceStatus(s.status, clip ? clip.status : null, !!(cs && cs.actionable) && s.slot_type !== "story", manual);
         return `
       <div class="glance-row" data-goto="${clip ? "clips" : "calendar"}" data-goto-target="${clip ? `card-clip-${clip.id}` : `card-slot-${s.id}`}">
         <span class="glance-time">${esc(s.time_label || "")}</span>
@@ -2512,7 +2537,7 @@ function clipPriority(s, clip) {
   }
   if (clip.status === "ready") return { tier: 0, reason: "Clip waiting on your review" };
   const cs = conceptState(clip);
-  if (cs && cs.actionable) return { tier: 0, reason: "Concept waiting on your approval" };
+  if (cs && cs.actionable && s.slot_type !== "story") return { tier: 0, reason: "Concept waiting on your approval" };
   switch (clip.status) {
     case "approved": return { tier: 1, reason: "Approved — next step is scheduling" };
     case "declined": return { tier: 3, reason: "Declined — being reworked" };
@@ -3742,7 +3767,7 @@ async function renderPlan() {
               <strong>${esc(slotTitle(s, c))}</strong>
               <span class="muted">${s.songs?.album ? `${esc(s.songs.album)} · ` : ""}${esc(platformsLabel(s))} · ${esc(slotKindLabel(s))}</span>
             </span>
-            ${cs && cs.actionable ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
+            ${cs && cs.actionable && s.slot_type !== "story" ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
           </div>`;
         }).join("") : `<div class="empty">Nothing planned yet.</div>`}
       </section>`;
