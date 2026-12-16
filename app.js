@@ -102,6 +102,21 @@ let currentTab = "home";
 let pendingCardRef = null; // { card_type, card_id, label } set by a talk button
 let pendingReply = null; // { id, name, snippet } set by a message's Reply action
 let chatRestoreScroll = null; // list scroll to restore after a reaction re-render
+// Brother Talk send guard + idempotency (Dec 15, 2026 fix package):
+// one send in flight at a time, and one client key per composed
+// message, reused if the send is retried, so a double-tap can only
+// ever create one message row (the messages table dedupes on the
+// key — see supabase/messages-client-key-and-realtime.sql).
+let chatSendInFlight = false;
+let chatDraftKey = null;
+function chatDraftClientKey() {
+  if (!chatDraftKey) {
+    chatDraftKey = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : "ck-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+  return chatDraftKey;
+}
 const REACTION_EMOJIS = ["❤️", "👍", "🔥", "🙏", "😂", "😮"];
 
 const $ = (sel) => document.querySelector(sel);
@@ -609,6 +624,11 @@ function renderTab(tab) {
     v.classList.add(ni > oi ? "tab-anim-next" : "tab-anim-prev");
   }
   currentTab = tab;
+  // Brother Talk's live subscription/poll only lives on the Chat
+  // tab (Dec 15, 2026); the card-state watcher runs app-wide once
+  // signed in.
+  if (tab !== "chat") stopChatLive();
+  if (session) startCardLive();
   // Chat gets the fixed messaging layout (list scrolls inside, input
   // pinned at the bottom); every other tab scrolls as a page.
   view().classList.toggle("chat-mode", tab === "chat");
@@ -678,6 +698,62 @@ async function logAction(verb, card_type, card_id, body) {
 }
 
 // ---------------------------------------------------------------------------
+// Dec 15, 2026 fix package (David, after the First Place duplicate-action
+// incident): the pure rules behind (1) actor attribution, (2) which stage
+// taps a card offers, and (3) the duplicate-tap guard. Everything between
+// the FIX15-PURE markers is self-contained (no app globals) so
+// tests/run-tests.mjs can lift it out and exercise it directly.
+// FIX15-PURE-BEGIN
+const MUSE_PROFILE_ID = "5ec08000-cfe9-4561-8818-1764341bb859";
+
+// Who an action or message belongs to, in plain words (Dec 15, 2026):
+// Matthew asked who "Someone" was on the edit history. The joined
+// profile name wins; then the profiles list by actor id; the Muse
+// profile is Muse. Anything still unresolved was written by Muse's
+// own tooling (its service-key inserts carry no actor stamp, so the
+// join comes back empty), and in this app that actor IS Muse — so
+// the fallback is the real name "Muse", never "Someone".
+function actorNameFor(actorId, joinedName, profiles) {
+  if (joinedName) return joinedName;
+  if (actorId === MUSE_PROFILE_ID) return "Muse";
+  const p = (profiles || []).find((x) => x && x.id === actorId);
+  if (p && p.display_name) return p.display_name;
+  return "Muse";
+}
+
+// Which stage taps a card offers, from the clip's LATEST recorded
+// status (Dec 15, 2026): a stage already reached is never offered
+// again — no Approve on an approved/scheduled/posted clip, no
+// Scheduled on a scheduled/posted clip. A concept that still blocks
+// the clip, a pending edit (the card is back at Building), or a
+// locked slot (missed / cancelled / posted) offers nothing. The
+// Scheduled tap exists only on an approved non-story clip, and it
+// records the Buffer / Muse route — there is no TikTok Studio
+// option anywhere (Matthew has no Studio access; removed Dec 15).
+function stageTapFor(status, opts) {
+  const o = opts || {};
+  const taps = { approve: false, scheduled: false, posted: false };
+  if (o.locked || o.conceptBlocked) return taps;
+  if (status === "ready" && !o.pendingEdit) taps.approve = true;
+  if (!o.isStory && status === "approved") taps.scheduled = true;
+  if (o.allManual && (status === "approved" || status === "scheduled")) taps.posted = true;
+  return taps;
+}
+
+// The recorded status each stage tap moves a clip TO. A tap whose
+// target equals the clip's current recorded status repeats the state
+// the card is already in: it is a duplicate, blocked and never
+// logged as a new action (Dec 15, 2026).
+function stageTapTarget(verb) {
+  return { approve: "approved", scheduled: "scheduled", posted: "posted" }[verb] || null;
+}
+function isDuplicateStageTap(verb, status) {
+  const t = stageTapTarget(verb);
+  return !!t && t === status;
+}
+// FIX15-PURE-END
+
+// ---------------------------------------------------------------------------
 // Slot cards (shared by Home and Calendar): status pill, the concept
 // box, and the linked clip preview once the build lands.
 // ---------------------------------------------------------------------------
@@ -686,8 +762,7 @@ const clipsCache = {}; // clip id -> clip row, for the copy buttons
 
 // Copy buttons (David, Dec 2, 2026): one tap copies the full caption
 // (hashtags included) or the pinned comment, so David can download the
-// clip and paste straight into TikTok Studio when he schedules posts
-// himself.
+// clip and paste straight into the post when he publishes it himself.
 function copyRow(c) {
   if (!c.caption && !c.pinned_comment) return "";
   // Clean card while building (David, Dec 3, 2026): no buttons at all
@@ -695,9 +770,9 @@ function copyRow(c) {
   // and stay through approved, scheduled, and posted.
   if (pendingEdit(c)) return "";
   if (!["ready", "approved", "scheduled", "posted"].includes(c.status)) return "";
-  // Scheduled and Posted stages: the caption already went into
-  // TikTok Studio when the post was scheduled, so only Copy pinned
-  // comment stays (David, Dec 3, 2026; scheduled added the same night).
+  // Scheduled and Posted stages: the caption already went out with
+  // the scheduled post, so only Copy pinned comment stays (David,
+  // Dec 3, 2026; scheduled added the same night).
   if (c.status === "posted" || c.status === "scheduled") {
     return c.pinned_comment ? `
       <div class="row" style="margin-top:10px">
@@ -821,23 +896,39 @@ function statusBar(clip, slot) {
   const allManual = !!clip && plats.length > 0 && legs.length >= plats.length;
   const isStory = !!slot && slot.slot_type === "story";
   const stages = isStory ? STORY_STAGES : STAGES;
+  // Stage taps derive from the LATEST recorded state (Dec 15, 2026
+  // fix package): stageTapFor offers a tap only for the one stage the
+  // clip can still move to. Once a decision on the slot is locked
+  // (the clip is scheduled or posted, or the slot itself is missed /
+  // cancelled / posted), the card shows the stages as plain status —
+  // the taps are replaced by the state, so the other brother sees it
+  // is handled and cannot re-fire an action that already happened.
+  const taps = clip ? stageTapFor(clip.status, {
+    isStory,
+    allManual,
+    pendingEdit: !!pendingEdit(clip),
+    conceptBlocked: conceptBlocksClip(clip, slot),
+    locked: !!slot && ["missed", "cancelled", "posted"].includes(slot.status),
+  }) : { approve: false, scheduled: false, posted: false };
   return `<div class="status-bar">${stages.map((label, i) => {
-    if (i === stages.length - 1 && clip && allManual && (clip.status === "approved" || clip.status === "scheduled")) {
+    if (i === stages.length - 1 && clip && taps.posted) {
       return `<button class="stage stage-ahead stage-tap" data-mark-posted="${clip.id}" title="Tap once you have posted this yourself">Posted</button>`;
     }
-    // Self-schedule tap (David, Dec 3, 2026): while David schedules
-    // TikTok posts himself, the Scheduled stage on an approved clip is
-    // a button. He taps it right after scheduling in TikTok Studio and
-    // the app registers the clip as scheduled; Muse then verifies the
-    // post went live at its slot time and moves it to Posted.
-    if (!isStory && i === 4 && clip && clip.status === "approved") {
-      return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once you have scheduled this post yourself">Scheduled</button>`;
+    // Scheduled tap (David, Dec 3, 2026; route corrected Dec 15,
+    // 2026): the Scheduled stage on an approved clip is a button. He
+    // taps it once the post is scheduled through Buffer (the Muse
+    // path) and the app registers the clip as scheduled; Muse then
+    // verifies the post went live at its slot time and moves it to
+    // Posted. There is no TikTok Studio route: Matthew has no Studio
+    // access, and the old schedule-it-yourself option was an error.
+    if (i === 4 && clip && taps.scheduled) {
+      return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once this post is scheduled">Scheduled</button>`;
     }
     // Approve from the status bar (David, Dec 3, 2026): the big Approve
     // button is gone; tapping the Approved stage on a clip in review
     // approves it, the same pattern as the Scheduled tap. While an
     // edit is pending (rebuilding), the stage stays a plain label.
-    if (!isStory && i === 3 && clip && clip.status === "ready" && !pendingEdit(clip) && !conceptBlocksClip(clip, slot)) {
+    if (i === 3 && clip && taps.approve) {
       return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this clip">Approved</button>`;
     }
     return `<span class="stage ${i < idx ? "stage-done" : i === idx ? "stage-now" : "stage-ahead"}">${label}</span>`;
@@ -997,7 +1088,7 @@ async function clipsBySlot(slots) {
       if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
       if (a.verb === "edit" || a.verb === "concept_edit") {
-        (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: avatarOf(profs, a.actor_id) });
+        (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
         if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
       }
     }
@@ -1106,7 +1197,7 @@ document.addEventListener("click", (e) => {
         <div class="sheet-item">
           ${avatarHTML(a._actorName, a._actorAvatar, "lg")}
           <div style="min-width:0">
-            <div><strong>${esc(a._actorName || "Someone")}</strong> <span class="muted">· ${esc(fmtEditTime(a.created_at))}</span></div>
+            <div><strong>${esc(a._actorName || "Muse")}</strong> <span class="muted">· ${esc(fmtEditTime(a.created_at))}</span></div>
             <div>${esc(a.body || "(no note)")}</div>
           </div>
         </div>`).join("") : `<div class="empty">No edits yet on this clip.</div>`}
@@ -1302,7 +1393,7 @@ function slotCard(s, clip) {
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.slot_type !== "story" && (s.status === "planned" || s.status === "requested") ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
       ${clip ? conceptSection(clip, s) : ""}
-      ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) ? mediaTag(clip) : ""}
+      ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) && !pendingEdit(clip) ? mediaTag(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? copyRow(clip) : ""}
       ${!clip && s.slot_type === "story" ? `
@@ -2103,7 +2194,7 @@ async function clipCard(c) {
     if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
     if (a.verb === "edit" || a.verb === "concept_edit") {
-      (c._edits = c._edits || []).push({ ...a, _actorName: a.profiles?.display_name || "Someone", _actorAvatar: avatarOf(profs, a.actor_id) });
+      (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
       if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
     }
   }
@@ -2114,7 +2205,11 @@ async function clipCard(c) {
     slotRow = srow || null;
   }
   let video = "";
-  if (c.storage_path) {
+  // Edit flow (David, Dec 15, 2026): the moment an edit is posted on
+  // a clip, that version is hidden from the card — no player, no
+  // download — while the card sits back at Building, and it returns
+  // only when the rebuilt clip lands and clears the pending edit.
+  if (c.storage_path && !pendingEdit(c)) {
     const { data } = await supa.storage
       .from("clips").createSignedUrl(c.storage_path, 3600);
     const { data: th } = await supa.storage
@@ -2157,6 +2252,16 @@ async function clipCard(c) {
 // List-level rules (a finished day collapsing, a posted clip dropping
 // off Priority) still apply on the next full render; the acted card
 // itself stays on screen showing its new state, which is the point.
+// The clip's status as recorded RIGHT NOW (Dec 15, 2026 fix
+// package): stage-tap handlers re-read it before acting, so a tap
+// that lands after the other brother (or Muse) already moved the
+// card is judged against the latest state, not the state the open
+// card happened to be rendered with.
+async function freshClipStatus(id) {
+  const { data } = await supa.from("clips").select("status").eq("id", id).maybeSingle();
+  return data ? data.status : null;
+}
+
 async function refreshCardForClip(clipId) {
   try {
     const slotAnchor = document.querySelector(`[data-card-anchor="card-clip-${clipId}"]`);
@@ -2734,14 +2839,23 @@ document.addEventListener("click", async (e) => {
   const edit = e.target.closest("[data-edit]");
   if (approve) {
     const id = approve.dataset.approve;
-    await supa.from("clips").update({ status: "approved" }).eq("id", id);
-    await logAction("approve", "clip", id, null);
+    // Same latest-state guard as the stage taps (Dec 15, 2026):
+    // only a clip still in review can be approved; anything else is
+    // a stale or duplicate tap and is never logged again.
+    const st = await freshClipStatus(id);
+    if (st === "ready" && !isDuplicateStageTap("approve", st)) {
+      await supa.from("clips").update({ status: "approved" }).eq("id", id);
+      await logAction("approve", "clip", id, null);
+    }
     await refreshCardForClip(id);
   }
   if (deny) {
     const id = deny.dataset.deny;
-    await supa.from("clips").update({ status: "declined" }).eq("id", id);
-    await logAction("note", "clip", id, "Declined from the Clips queue.");
+    const st = await freshClipStatus(id);
+    if (st === "ready") {
+      await supa.from("clips").update({ status: "declined" }).eq("id", id);
+      await logAction("note", "clip", id, "Declined from the Clips queue.");
+    }
     await refreshCardForClip(id);
   }
   if (edit) {
@@ -2755,24 +2869,40 @@ document.addEventListener("click", async (e) => {
   const approveStage = e.target.closest("[data-approve-stage]");
   if (approveStage) {
     const id = approveStage.dataset.approveStage;
-    await supa.from("clips").update({ status: "approved" }).eq("id", id);
-    await logAction("approve", "clip", id, "Approved by tapping the Approved stage on the status bar.");
+    // Duplicate guard (Dec 15, 2026): judged against the LATEST
+    // recorded status. A clip that is not in review anymore (already
+    // approved, scheduled, or posted) ignores the tap completely —
+    // no state change, no new action logged — and the card simply
+    // refreshes to the true state.
+    const st = await freshClipStatus(id);
+    if (st === "ready" && !isDuplicateStageTap("approve", st)) {
+      await supa.from("clips").update({ status: "approved" }).eq("id", id);
+      await logAction("approve", "clip", id, "Approved by tapping the Approved stage on the status bar.");
+    }
     await refreshCardForClip(id);
   }
   const markScheduled = e.target.closest("[data-mark-scheduled]");
   if (markScheduled) {
     const id = markScheduled.dataset.markScheduled;
-    await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
-    await logAction("scheduled", "clip", id, "Marked scheduled by tap in the app (self-scheduled in TikTok Studio).");
+    // Same guard, and the route is Buffer / Muse only (Dec 15,
+    // 2026): there is no TikTok Studio scheduled action anymore.
+    const st = await freshClipStatus(id);
+    if (st === "approved" && !isDuplicateStageTap("scheduled", st)) {
+      await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
+      await logAction("scheduled", "clip", id, "Marked scheduled by tap in the app.");
+    }
     await refreshCardForClip(id);
   }
   const markPosted = e.target.closest("[data-mark-posted]");
   if (markPosted) {
     const id = markPosted.dataset.markPosted;
-    await supa.from("clips").update({ status: "posted" }).eq("id", id);
-    const c = clipsCache[id];
-    if (c && c.slot_id) await supa.from("slots").update({ status: "posted" }).eq("id", c.slot_id);
-    await logAction("posted", "clip", id, "Marked posted by tap in the app (posted by David himself).");
+    const st = await freshClipStatus(id);
+    if ((st === "approved" || st === "scheduled") && !isDuplicateStageTap("posted", st)) {
+      await supa.from("clips").update({ status: "posted" }).eq("id", id);
+      const c = clipsCache[id];
+      if (c && c.slot_id) await supa.from("slots").update({ status: "posted" }).eq("id", c.slot_id);
+      await logAction("posted", "clip", id, "Marked posted by tap in the app (posted by David himself).");
+    }
     await refreshCardForClip(id);
   }
   const sendEdit = e.target.closest("[data-send-edit]");
@@ -2780,6 +2910,12 @@ document.addEventListener("click", async (e) => {
     const id = sendEdit.dataset.sendEdit;
     const note = $(`#note-${id}`).value.trim();
     if (!note) return;
+    // Edit flow (David, Dec 15, 2026): the edit sends the clip back
+    // to Building and the refresh below re-renders the card with the
+    // edited version hidden (pendingEdit), so it goes through the
+    // same review process again when the rebuild lands. While it is
+    // at Building the card offers no approve/schedule actions —
+    // stageTapFor gives it none.
     await supa.from("clips").update({ status: "building" }).eq("id", id);
     await logAction("edit", "clip", id, note);
     await refreshCardForClip(id);
@@ -3075,7 +3211,7 @@ async function renderDecisions() {
   (profiles || []).forEach((p) => { names[p.id] = p.display_name; avatars[p.id] = p.avatar_data; });
   const bodyHtml = (d) => d.body ? `<div>${esc(d.body).replace(/\n/g, "<br>")}</div>` : "";
   const stamp = (d) => d.decided_by
-    ? `<div class="muted"><span class="msg-head">${avatarHTML(names[d.decided_by], avatars[d.decided_by], "sm")}Decided by ${esc(names[d.decided_by] || "…")} · ${new Date(d.decided_at).toLocaleString()}</span></div>` : "";
+    ? `<div class="muted"><span class="msg-head">${avatarHTML(names[d.decided_by], avatars[d.decided_by], "sm")}Decided by ${esc(names[d.decided_by] || actorNameFor(d.decided_by, null, profiles))} · ${new Date(d.decided_at).toLocaleString()}</span></div>` : "";
 
   const card = (d) => `
     <div class="dec-row">
@@ -3197,7 +3333,7 @@ async function renderChat() {
       <label class="btn ghost msg-attach" for="msg-file" aria-label="Attach a photo, GIF, or file" title="Attach a photo, GIF, or file"><span class="msg-attach-plus">+</span></label>
       <input id="msg-file" type="file" class="hidden">
       <textarea id="msg-body" rows="2" placeholder="Message…"></textarea>
-      <button class="primary" type="submit">Send</button>
+      <button class="primary" type="submit" id="msg-send">Send</button>
     </form>
     <p id="msg-file-status" class="muted" role="status"></p>
     <div id="react-picker" class="react-picker hidden">
@@ -3352,10 +3488,10 @@ async function renderChat() {
           ${mine ? `<button class="msg-act del" type="button" data-act-del="${m.id}">Delete</button>` : ""}
         </div>
         <div class="msg ${mine ? "mine" : "theirs"}${isMuse ? " Muse" : ""}" id="msg-${m.id}" data-swipe="${m.id}">
-          <span class="msg-head">${avatarHTML(m.profiles?.display_name, avatarOf(profs, m.sender_id), "md")}<strong>${esc(m.profiles?.display_name || "…")}</strong></span>
+          <span class="msg-head">${avatarHTML(actorNameFor(m.sender_id, m.profiles?.display_name, profs), avatarOf(profs, m.sender_id), "md")}<strong>${esc(actorNameFor(m.sender_id, m.profiles?.display_name, profs))}</strong></span>
           <span class="msg-time">${esc(fmtMsgTime(m.created_at))}</span>
           ${m.card_type === "message" ? (quoted
-            ? `<button class="quote" type="button" data-quotejump="${quoted.id}"><strong>${esc(quoted.profiles?.display_name || "…")}</strong> · ${esc(quoted.body.slice(0, 80))}</button>`
+            ? `<button class="quote" type="button" data-quotejump="${quoted.id}"><strong>${esc(actorNameFor(quoted.sender_id, quoted.profiles?.display_name, profs))}</strong> · ${esc(quoted.body.slice(0, 80))}</button>`
             : `<div class="quote">Original message deleted</div>`) : ""}
           ${imgUrlFor(m) ? `<img class="msg-img" src="${esc(imgUrlFor(m))}" alt="Photo shared in Brother Talk" data-imgview="${esc(imgUrlFor(m))}">` : ""}
           ${fileUrlFor(m) ? `<a class="msg-file" href="${esc(fileUrlFor(m))}" target="_blank" rel="noopener">📎 <span>${esc(chatFileName(fileByMsg[m.id]))}</span></a>` : ""}
@@ -3396,7 +3532,7 @@ async function renderChat() {
       if (!target) return;
       pendingReply = {
         id: target.id,
-        name: target.profiles?.display_name || "…",
+        name: actorNameFor(target.sender_id, target.profiles?.display_name, profs),
         snippet: target.body.slice(0, 80),
       };
       pendingCardRef = null;
@@ -3514,23 +3650,55 @@ async function renderChat() {
   // app. An attachment-only message's placeholder body doubles as
   // its push preview: "📷 Photo" for images, "📎 File" for files.
   const sendChatMessage = async (body, attachment) => {
-    const { data: inserted, error } = await supa.from("messages").insert({
-      sender_id: session.user.id,
-      body: body || (attachment?.verb === "chat_file" ? "📎 File" : "📷 Photo"),
-      card_type: pendingReply ? "message" : (pendingCardRef?.card_type ?? null),
-      card_id: pendingReply ? pendingReply.id : (pendingCardRef?.card_id ?? null),
-    }).select("id").single();
-    if (error || !inserted) return false;
-    if (attachment) {
-      await logAction(attachment.verb, "message", inserted.id, attachment.path);
+    // In-flight guard (Dec 15, 2026): a second submit while a send
+    // is still resolving is dropped, never queued — this plus the
+    // disabled Send button is what stops the double-posting.
+    if (chatSendInFlight) return false;
+    chatSendInFlight = true;
+    try {
+      const row = {
+        sender_id: session.user.id,
+        body: body || (attachment?.verb === "chat_file" ? "📎 File" : "📷 Photo"),
+        card_type: pendingReply ? "message" : (pendingCardRef?.card_type ?? null),
+        card_id: pendingReply ? pendingReply.id : (pendingCardRef?.card_id ?? null),
+        client_key: chatDraftClientKey(),
+      };
+      let { data: inserted, error } = await supa.from("messages").insert(row).select("id").single();
+      if (error && /client_key/.test(error.message || "")) {
+        // The one-time migration that adds the column has not run
+        // yet: send without the key rather than failing the message.
+        const { client_key, ...rest } = row;
+        ({ data: inserted, error } = await supa.from("messages").insert(rest).select("id").single());
+      }
+      if (error) {
+        // Unique-key dedupe: this composed message already landed
+        // (a retry after a lost response), so it counts as sent —
+        // and there is still exactly one row of it.
+        if (error.code === "23505") { chatDraftKey = null; return true; }
+        return false;
+      }
+      if (!inserted) return false;
+      if (attachment) {
+        await logAction(attachment.verb, "message", inserted.id, attachment.path);
+      }
+      chatDraftKey = null; // the next composed message gets a fresh key
+      return true;
+    } finally {
+      chatSendInFlight = false;
     }
-    return true;
   };
   $("#msg-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (chatSendInFlight) return;
     const body = $("#msg-body").value.trim();
     if (!body) return;
-    await sendChatMessage(body, null);
+    const sendBtn = $("#msg-send");
+    if (sendBtn) sendBtn.disabled = true;
+    try {
+      await sendChatMessage(body, null);
+    } finally {
+      if (sendBtn) sendBtn.disabled = false;
+    }
     pendingCardRef = null;
     pendingReply = null;
     renderChat();
@@ -3590,6 +3758,132 @@ async function renderChat() {
       list.scrollTop = list.scrollHeight;
     }
   });
+
+  // Keep the thread live while it is open (Dec 15, 2026).
+  startChatLive();
+}
+
+// ---------------------------------------------------------------------------
+// Brother Talk live refresh (David, Dec 15, 2026): the chat used to
+// need a manual refresh to show the other brother's messages. Now
+// the open chat subscribes to realtime inserts on the messages
+// table and re-renders when one arrives; a light poll every 15s
+// runs alongside as the fallback for when the realtime channel is
+// down (or the table is not in the realtime publication yet — the
+// one-time SQL in supabase/messages-client-key-and-realtime.sql
+// adds it). Leaving the Chat tab tears both down.
+// ---------------------------------------------------------------------------
+let chatChannel = null;
+let chatPollTimer = null;
+let chatLiveRendering = false;
+
+async function refreshChatForNewMessage(newId) {
+  if (currentTab !== "chat" || chatLiveRendering) return;
+  if (newId && document.getElementById("msg-" + newId)) return; // already on screen
+  const list = $("#msg-list");
+  if (!list) return;
+  // Reading back through history keeps your place; sitting at the
+  // newest message follows the new one in, like every chat app.
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+  chatLiveRendering = true;
+  try {
+    if (!nearBottom) chatRestoreScroll = list.scrollTop;
+    await renderChat();
+  } finally {
+    chatLiveRendering = false;
+  }
+}
+
+function startChatLive() {
+  stopChatLive();
+  try {
+    chatChannel = supa.channel("brother-talk-live")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" },
+        (payload) => { refreshChatForNewMessage(payload && payload.new && payload.new.id); })
+      .subscribe();
+  } catch (err) { chatChannel = null; /* the poll below still covers the chat */ }
+  chatPollTimer = setInterval(async () => {
+    if (currentTab !== "chat") { stopChatLive(); return; }
+    try {
+      const { data } = await supa.from("messages").select("id")
+        .order("created_at", { ascending: false }).limit(1);
+      const newest = data && data[0] && data[0].id;
+      if (newest && !document.getElementById("msg-" + newest)) refreshChatForNewMessage(newest);
+    } catch (err) { /* the next tick retries */ }
+  }, 15000);
+}
+
+function stopChatLive() {
+  if (chatChannel) {
+    try { supa.removeChannel(chatChannel); } catch (err) { /* already gone */ }
+    chatChannel = null;
+  }
+  if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
+}
+
+// ---------------------------------------------------------------------------
+// Card state live refresh (Dec 15, 2026 fix package): when a card's
+// state changes — either brother tapping, or Muse's runs writing —
+// an open view of that card refreshes in place, so its buttons never
+// show a stale state. Realtime channels on clips/actions do the
+// fast path (once the tables are in the realtime publication); a
+// 20-second poll over just the cards on screen is the fallback and
+// always runs. Only cards actually on screen are refreshed, so a
+// background change never yanks the whole view around.
+// ---------------------------------------------------------------------------
+let cardChannel = null;
+let cardPollTimer = null;
+let cardLiveStarted = false;
+const cardActionSeen = {}; // clip id -> newest action time already reflected
+
+function cardOnScreen(clipId) {
+  return !!(document.getElementById("card-clip-" + clipId) ||
+    document.querySelector(`[data-card-anchor="card-clip-${clipId}"]`));
+}
+
+function startCardLive() {
+  if (cardLiveStarted || !supa) return;
+  cardLiveStarted = true;
+  try {
+    cardChannel = supa.channel("ccc-card-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "clips" },
+        (payload) => {
+          const id = payload && payload.new && payload.new.id;
+          if (id && cardOnScreen(id)) refreshCardForClip(id);
+        })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "actions" },
+        (payload) => {
+          const row = payload && payload.new;
+          if (row && row.card_type === "clip" && row.card_id && cardOnScreen(row.card_id)) {
+            refreshCardForClip(row.card_id);
+          }
+        })
+      .subscribe();
+  } catch (err) { cardChannel = null; /* the poll below still covers the cards */ }
+  cardPollTimer = setInterval(pollVisibleCards, 20000);
+}
+
+async function pollVisibleCards() {
+  try {
+    const ids = Object.keys(clipsCache).filter(cardOnScreen).slice(0, 40);
+    if (!ids.length) return;
+    const { data: clips } = await supa.from("clips").select("id, status, updated_at").in("id", ids);
+    for (const row of clips || []) {
+      const cached = clipsCache[row.id];
+      if (cached && (cached.status !== row.status || cached.updated_at !== row.updated_at)) {
+        refreshCardForClip(row.id);
+      }
+    }
+    const { data: acts } = await supa.from("actions").select("card_id, created_at")
+      .eq("card_type", "clip").in("card_id", ids)
+      .order("created_at", { ascending: false }).limit(60);
+    const newestByClip = {};
+    for (const a of acts || []) if (!newestByClip[a.card_id]) newestByClip[a.card_id] = a.created_at;
+    for (const [cid, ts] of Object.entries(newestByClip)) {
+      if (cardActionSeen[cid] && ts > cardActionSeen[cid]) refreshCardForClip(cid);
+      if (!cardActionSeen[cid] || ts > cardActionSeen[cid]) cardActionSeen[cid] = ts;
+    }
+  } catch (err) { /* the next tick retries */ }
 }
 
 // ---------------------------------------------------------------------------

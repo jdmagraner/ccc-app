@@ -741,5 +741,94 @@ test("music videos gated to coming soon", "Dec 10, 2026 evening (David): the bui
   includes(app, "function fullVideoCard(project, scenes, clipMap)", "the Full Video card was deleted instead of kept underneath the gate");
 });
 
+test("fix package: actor names resolve to a real name, never Someone", "Dec 15, 2026: Matthew asked who 'Someone' was on the edit history. Actions Muse's tooling writes carry no actor stamp, so the profile join came back empty and the fallback printed Someone. actorNameFor resolves joined name, then the profiles list, then Muse (the Muse profile, and any row only Muse's tooling could have written)", () => {
+  const m = app.match(/\/\/ FIX15-PURE-BEGIN([\s\S]*?)\/\/ FIX15-PURE-END/);
+  assert(m, "could not extract the FIX15 pure block");
+  const f = new Function(`${m[1]}; return { actorNameFor, stageTapFor, isDuplicateStageTap, MUSE_PROFILE_ID };`)();
+  const profs = [
+    { id: "d1", display_name: "David" },
+    { id: "m1", display_name: "howe.d.doodatt" },
+    { id: f.MUSE_PROFILE_ID, display_name: "Muse" },
+  ];
+  assert(f.actorNameFor("d1", "David", profs) === "David", "the joined name must win");
+  assert(f.actorNameFor("m1", null, profs) === "howe.d.doodatt", "the profiles list must resolve by actor id");
+  assert(f.actorNameFor(f.MUSE_PROFILE_ID, null, profs) === "Muse", "the Muse profile must read Muse");
+  assert(f.actorNameFor(f.MUSE_PROFILE_ID, null, []) === "Muse", "the Muse profile must read Muse even with no profiles loaded");
+  assert(f.actorNameFor(null, null, profs) === "Muse", "an unstamped (tooling-written) action must read Muse, not Someone");
+  assert(f.actorNameFor("unknown-id", null, profs) === "Muse", "an unresolved actor must fall back to a real name");
+  excludes(app, '|| "Someone"', "the Someone fallback came back in code");
+  includes(app, "_actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs)", "edit history no longer resolves names through actorNameFor");
+});
+
+test("fix package: stage taps derive from the latest recorded state", "Dec 15, 2026 (First Place incident): Matthew's Approve and Scheduled taps landed on cards whose flow was already decided, and a duplicate approve was misread as a final approval. stageTapFor offers only the one stage a clip can still move to, and the handlers re-read the status and block duplicate taps without logging them", () => {
+  const m = app.match(/\/\/ FIX15-PURE-BEGIN([\s\S]*?)\/\/ FIX15-PURE-END/);
+  assert(m, "could not extract the FIX15 pure block");
+  const f = new Function(`${m[1]}; return { stageTapFor, isDuplicateStageTap };`)();
+  const none = { approve: false, scheduled: false, posted: false };
+  assert(JSON.stringify(f.stageTapFor("ready", {})) === JSON.stringify({ approve: true, scheduled: false, posted: false }), "a clip in review offers Approve only");
+  assert(JSON.stringify(f.stageTapFor("ready", { pendingEdit: true })) === JSON.stringify(none), "a rebuilding clip offers nothing");
+  assert(JSON.stringify(f.stageTapFor("ready", { conceptBlocked: true })) === JSON.stringify(none), "a concept-blocked clip offers nothing");
+  assert(JSON.stringify(f.stageTapFor("approved", {})) === JSON.stringify({ approve: false, scheduled: true, posted: false }), "an approved clip offers Scheduled only");
+  assert(JSON.stringify(f.stageTapFor("approved", { isStory: true })) === JSON.stringify(none), "a story never offers the Scheduled stage tap");
+  assert(JSON.stringify(f.stageTapFor("approved", { allManual: true })) === JSON.stringify({ approve: false, scheduled: true, posted: true }), "a fully manual approved clip offers Scheduled and Posted");
+  assert(JSON.stringify(f.stageTapFor("scheduled", { allManual: true })) === JSON.stringify({ approve: false, scheduled: false, posted: true }), "a scheduled manual clip offers Posted only, never Scheduled again");
+  assert(JSON.stringify(f.stageTapFor("scheduled", {})) === JSON.stringify(none), "a scheduled clip offers no stage taps");
+  assert(JSON.stringify(f.stageTapFor("posted", { allManual: true })) === JSON.stringify(none), "a posted clip offers no stage taps");
+  assert(JSON.stringify(f.stageTapFor("building", {})) === JSON.stringify(none), "a building clip offers no stage taps");
+  assert(JSON.stringify(f.stageTapFor("approved", { locked: true })) === JSON.stringify(none), "a locked slot shows state, not taps");
+  assert(f.isDuplicateStageTap("approve", "approved") === true, "approve on an approved clip is a duplicate");
+  assert(f.isDuplicateStageTap("scheduled", "scheduled") === true, "scheduled on a scheduled clip is a duplicate");
+  assert(f.isDuplicateStageTap("posted", "posted") === true, "posted on a posted clip is a duplicate");
+  assert(f.isDuplicateStageTap("approve", "ready") === false, "approve on a clip in review is the real action");
+  includes(app, "const taps = clip ? stageTapFor(clip.status, {", "the status bar no longer derives its taps from stageTapFor");
+  includes(app, "async function freshClipStatus(id)", "stage handlers no longer re-read the latest status");
+  includes(app, 'isDuplicateStageTap("approve", st)', "the approve handler lost its duplicate guard");
+  includes(app, 'isDuplicateStageTap("scheduled", st)', "the scheduled handler lost its duplicate guard");
+  includes(app, 'isDuplicateStageTap("posted", st)', "the posted handler lost its duplicate guard");
+});
+
+test("fix package: the TikTok Studio scheduled action is removed", "Dec 15, 2026 (David, Brother Talk): 'that's an error because Matthew doesn't have access to TikTok Studio.' The self-scheduled option is removed from every card; scheduling is Buffer / Muse path only", () => {
+  excludes(app, "self-scheduled", "the self-scheduled Studio action came back");
+  excludes(app, "(self-scheduled in TikTok Studio)", "the Studio scheduled log body came back");
+  includes(app, '"Marked scheduled by tap in the app."', "the scheduled tap no longer logs its plain action body");
+});
+
+test("fix package: Brother Talk sends cannot double-post", "Dec 15, 2026 (Matthew): his messages each landed twice. The submit handler had no in-flight guard and never disabled Send, so a double-tap fired two inserts. Now the send locks in flight, the button disables, and every composed message carries one client key the table dedupes on", () => {
+  includes(app, "let chatSendInFlight = false;", "the chat send in-flight flag is gone");
+  includes(app, "if (chatSendInFlight) return false;", "sendChatMessage lost its in-flight guard");
+  includes(app, 'id="msg-send"', "the Send button lost its id, so it cannot be disabled in flight");
+  includes(app, "sendBtn.disabled = true", "the submit handler no longer disables Send while sending");
+  includes(app, "client_key: chatDraftClientKey()", "composed messages no longer carry their client key");
+  includes(app, 'error.code === "23505"', "the unique-key dedupe hit is no longer treated as delivered");
+  includes(app, "chatDraftKey = null; // the next composed message gets a fresh key", "a sent message's key is not retired");
+  const sql = read("supabase/messages-client-key-and-realtime.sql");
+  includes(sql, "messages_client_key_unique", "the migration lost the dedupe unique index");
+  includes(sql, "add column if not exists client_key", "the migration lost the client_key column");
+});
+
+test("fix package: Brother Talk and cards refresh live", "Dec 15, 2026 (David): Brother Talk needed a manual refresh tap to show new messages, and open cards showed stale buttons after the other brother acted. The chat subscribes to realtime inserts with a 15s poll fallback; cards watch clips/actions the same way with a 20s poll over on-screen cards", () => {
+  includes(app, "function startChatLive()", "the chat live starter is gone");
+  includes(app, 'table: "messages"', "the chat no longer subscribes to message inserts");
+  includes(app, '"postgres_changes"', "the realtime subscriptions are gone");
+  includes(app, "}, 15000);", "the chat poll fallback interval changed or is gone");
+  includes(app, "function startCardLive()", "the card live starter is gone");
+  includes(app, 'table: "clips"', "the card watcher no longer subscribes to clip changes");
+  includes(app, 'table: "actions"', "the card watcher no longer subscribes to action inserts");
+  includes(app, "setInterval(pollVisibleCards, 20000)", "the card poll fallback is gone");
+  includes(app, 'if (tab !== "chat") stopChatLive();', "leaving chat no longer tears down its live watch");
+  const sql = read("supabase/messages-client-key-and-realtime.sql");
+  includes(sql, "alter publication supabase_realtime add table public.messages", "the migration no longer enables realtime on messages");
+});
+
+test("fix package: an edit hides the clip and returns the card to Building", "Dec 15, 2026 (David): 'the moment an edit is posted on a clip, that clip version goes away, the card returns to Building and goes through the same process again, and the card only offers the actions necessary at its current stage.' Media is gated on pendingEdit in both card renderers, and stageTapFor gives a building clip no taps", () => {
+  includes(app, "!conceptBlocksClip(clip, s) && !pendingEdit(clip) ? mediaTag(clip)", "the slot card shows the old version while an edit is pending");
+  includes(app, "if (c.storage_path && !pendingEdit(c)) {", "the clip card builds the player while an edit is pending");
+  const sendEditAt = app.indexOf('const sendEdit = e.target.closest("[data-send-edit]")');
+  assert(sendEditAt !== -1, "the send-edit handler is gone");
+  const seg = app.slice(sendEditAt, sendEditAt + 1200);
+  includes(seg, 'update({ status: "building" })', "sending an edit no longer returns the clip to Building");
+  includes(seg, 'logAction("edit", "clip", id, note)', "sending an edit no longer logs the edit");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
