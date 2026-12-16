@@ -412,6 +412,15 @@ textarea, input[type="text"], input[type="password"] {
 .avatar-lg { width: 30px; height: 30px; }
 .avatar-xl { width: 72px; height: 72px; }
 .avatar-initial { background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.72rem; }
+/* Muse's own avatar (Dec 15, 2026): violet M on the violet-blue
+   gradient of its Brother Talk bubble, so its actions and notes
+   read as Muse everywhere they render. */
+.avatar-Muse { background: linear-gradient(135deg, #7c3aed, #2563eb); color: #fff; }
+/* Presence (Dec 15, 2026): a thin banner across the very top of the
+   app while the other brother is in, and a small pop-up when he
+   joins. */
+.presence-banner { background: linear-gradient(135deg, rgba(124, 58, 237, 0.35), rgba(37, 99, 235, 0.3)); color: var(--text); font-size: 0.8rem; font-weight: 600; text-align: center; padding: 5px 10px; }
+.presence-toast { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 56px); left: 50%; transform: translateX(-50%); z-index: 80; background: var(--surface-solid); color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; box-shadow: var(--shadow); font-size: 0.85rem; font-weight: 600; padding: 8px 16px; white-space: nowrap; }
 .avatar-row { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .msg-head { display: inline-flex; align-items: center; gap: 7px; }
 .who-wrap { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }

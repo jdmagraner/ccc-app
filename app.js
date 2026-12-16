@@ -137,6 +137,11 @@ function esc(s) {
 function avatarHTML(name, data, size) {
   const cls = `avatar avatar-${size || "md"}`;
   if (data) return `<img class="${cls}" src="${data}" alt="">`;
+  // Muse's own identity (David, Dec 15, 2026): wherever Muse's
+  // actions or messages render, its avatar is the violet "M" on the
+  // same violet-blue gradient as its Brother Talk bubble — never a
+  // generic initial circle.
+  if (name === "Muse") return `<span class="${cls} avatar-initial avatar-Muse">M</span>`;
   const bg = name === "Matthew" ? ` style="background:var(--gold)"` : "";
   return `<span class="${cls} avatar-initial"${bg}>${esc((name || "?").slice(0, 1).toUpperCase())}</span>`;
 }
@@ -397,6 +402,7 @@ async function renderShell() {
   await loadProfile();
   $("#who").textContent = profile ? profile.display_name : session.user.email;
   paintHeaderAvatar();
+  startPresence();
   // Verse of the Day gate (Batch 6): on the first open of an app day
   // the verse covers the app before Home renders; the tap on "I read
   // it" is what unlocks it. Checked here, once per app day per user.
@@ -414,6 +420,80 @@ function paintHeaderAvatar() {
     img.removeAttribute("src");
     img.classList.add("hidden");
   }
+}
+
+// Presence (David, Dec 15, 2026): a thin banner across the very
+// top of the app while the other brother is in the app, driven by
+// Supabase Realtime presence keyed by profile id. When he joins
+// while you are already in, a small pop-up says so ("Matthew just
+// joined the app"); when he leaves, the banner hides. Both
+// directions, both brothers. Presence is a nicety: every failure
+// here is swallowed so it can never break the app.
+const BROTHER_LABELS = {
+  "f59b86df-90b0-4395-89b9-9d5cd1738db6": "David",
+  "92105410-e4b4-409c-9b64-24d6a7c500c2": "Matthew",
+};
+let presenceChannel = null;
+let presenceStarted = false;
+let presenceReady = false;
+let presenceToastTimer = null;
+
+function presenceName(key) {
+  if (BROTHER_LABELS[key]) return BROTHER_LABELS[key];
+  try {
+    const state = presenceChannel ? presenceChannel.presenceState() : {};
+    const metas = state[key] || [];
+    if (metas[0] && metas[0].name) return String(metas[0].name).split(" ")[0];
+  } catch (err) { /* fall through */ }
+  const p = (_profilesCache || []).find((x) => x.id === key);
+  return p ? String(p.display_name || "Your brother").split(" ")[0] : "Your brother";
+}
+
+function presenceOthers() {
+  if (!presenceChannel || !profile) return [];
+  try {
+    return Object.keys(presenceChannel.presenceState()).filter((k) => k !== profile.id);
+  } catch (err) { return []; }
+}
+
+function updatePresenceBanner() {
+  const el = document.getElementById("presence-banner");
+  if (!el) return;
+  const others = presenceOthers();
+  if (!others.length) { el.classList.add("hidden"); el.textContent = ""; return; }
+  el.textContent = `${presenceName(others[0])} is currently online`;
+  el.classList.remove("hidden");
+}
+
+function showPresenceToast(text) {
+  const el = document.getElementById("presence-toast");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove("hidden");
+  if (presenceToastTimer) clearTimeout(presenceToastTimer);
+  presenceToastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+}
+
+function startPresence() {
+  if (presenceStarted || !supa || !profile) return;
+  presenceStarted = true;
+  try {
+    presenceChannel = supa.channel("ccc-presence", { config: { presence: { key: profile.id } } });
+    presenceChannel
+      .on("presence", { event: "sync" }, () => { updatePresenceBanner(); presenceReady = true; })
+      .on("presence", { event: "join" }, ({ key }) => {
+        // Joins that arrive with the first sync are the standing
+        // state, not news; only a join after that earns the pop-up.
+        if (presenceReady && key !== profile.id) showPresenceToast(`${presenceName(key)} just joined the app`);
+        updatePresenceBanner();
+      })
+      .on("presence", { event: "leave" }, () => updatePresenceBanner())
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          try { await presenceChannel.track({ name: profile.display_name, online_at: new Date().toISOString() }); } catch (err) { /* nicety */ }
+        }
+      });
+  } catch (err) { /* presence never breaks the app */ }
 }
 
 async function loadProfile() {
@@ -738,6 +818,22 @@ function stageTapFor(status, opts) {
   if (!o.isStory && status === "approved") taps.scheduled = true;
   if (o.allManual && (status === "approved" || status === "scheduled")) taps.posted = true;
   return taps;
+}
+
+// Whether a clip's current version may show on its card at all
+// (Dec 15, 2026, generalized the same evening at David's direction):
+// ANY return to Building for a rework hides the version — an edit
+// posted in the app, an edit Muse is running from chat, any
+// rebuild — because while a rework is underway the other brother
+// must not see the old version and approve it or start a
+// conflicting edit. The file stays in storage; it is just not
+// displayed or playable. The version shows only once the clip is
+// back at Clip review or beyond, and never while an edit is
+// pending. (This is also the Dec 7 workflow rule: Building shows
+// no clip; the finished build appears when it lands at review.)
+function versionVisible(status, hasPendingEdit) {
+  if (hasPendingEdit) return false;
+  return ["ready", "approved", "scheduled", "posted"].includes(status);
 }
 
 // The recorded status each stage tap moves a clip TO. A tap whose
@@ -1393,7 +1489,7 @@ function slotCard(s, clip) {
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.slot_type !== "story" && (s.status === "planned" || s.status === "requested") ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
       ${clip ? conceptSection(clip, s) : ""}
-      ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) && !pendingEdit(clip) ? mediaTag(clip) : ""}
+      ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) && versionVisible(clip.status, !!pendingEdit(clip)) ? mediaTag(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? copyRow(clip) : ""}
       ${!clip && s.slot_type === "story" ? `
@@ -1547,8 +1643,8 @@ function collectWinner(nums, dayIso) {
   return null;
 }
 
-// MANUAL SCHEDULE detection (Batch 6, item 2; scope changed by
-// David, Dec 10, 2026): the badge marks ONLY story cards. David now
+// Manual-schedule detection (Batch 6, item 2; scope changed by
+// David, Dec 10, 2026): the detection marks ONLY story cards. David now
 // posts the stories himself so he can add a platform viral/popular
 // sound at posting time (a sound cannot be added after a story is
 // published): the 8:00 AM Verse of the Day story, the 1:30 PM
@@ -1659,17 +1755,14 @@ function verseForDay(schedule, iso) {
 }
 // BATCH6-PURE-END
 
-// The MANUAL SCHEDULE badge itself (Batch 6, item 2; scope changed
-// Dec 10, 2026): the vivid purple badge shows on story cards only,
-// on Deck and Calendar cards and in the glance. It never names a
-// single platform: on a story every leg is David's, and no other
-// card carries it at all.
+// The manual-schedule badge is GONE (David, Dec 15, 2026): Muse
+// is the poster of record for stories now, so the badge no longer
+// applies anywhere — not on cards, not in the glance, not in Home
+// alerts. The manual-legs detection above stays, because the story
+// Posted tap still keys off it; only the badge rendering is
+// removed, so this renders nothing and its call sites are inert.
 function manualBadge(s, clip) {
-  if (!s) return "";
-  const plats = slotPlatforms(s);
-  const legs = manualLegs(plats, s.slot_type, clip ? clip._conceptIdea : "");
-  if (!legs.length) return "";
-  return ` <span class="manual-badge">MANUAL SCHEDULE</span>`;
+  return "";
 }
 
 // Verse of the Day gate (Batch 6, item 6): the first open of an app
@@ -1800,9 +1893,8 @@ async function renderHome() {
       .from("slots").select("id, scheduled_at, slot_date, platform, slot_type").in("id", readySlotIds);
     for (const s of rslots || []) {
       slotTimes[s.id] = s.scheduled_at; slotDates[s.id] = s.slot_date;
-      // MANUAL SCHEDULE in the alert too (Batch 6; scope changed
-      // Dec 10, 2026): only a story slot is David's to post, and the
-      // alert says so on its face.
+      // Which ready slots are David's to post by hand (Batch 6;
+      // scope changed Dec 10, 2026): only a story slot is.
       slotManual[s.id] = s.slot_type === "story";
     }
   }
@@ -1814,7 +1906,7 @@ async function renderHome() {
     // need David today still show below, regardless of date.
     const d = slotDates[c.slot_id];
     if (d !== todayISO() && d !== addDaysISO(1)) continue;
-    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}${slotManual[c.slot_id] ? " — MANUAL SCHEDULE" : ""}` });
+    alerts.push({ tab: "clips", target: `card-clip-${c.id}`, when: whenOf(slotTimes[c.slot_id]), text: `Ready for your approval: ${c.title}` });
   }
   const { data: openDecisions } = await supa
     .from("decisions").select("id, title, status, created_at").in("status", ["pending", "recorded"]);
@@ -1841,8 +1933,8 @@ async function renderHome() {
 
   // Today at a Glance (David, Dec 7, 2026, Batch 6): today's whole
   // slate in time order, right under the alerts: time, what it is,
-  // where it posts, the MANUAL SCHEDULE badge when it is David's,
-  // and where it stands. One look is the whole day. Tapping a row
+  // where it posts, and where it stands. One look is the whole
+  // day. Tapping a row
   // lands on that slot's card, the same deep link the alerts use.
   const { data: todaySlots } = await supa
     .from("slots").select("*, songs(title)")
@@ -1859,7 +1951,7 @@ async function renderHome() {
         return `
       <div class="glance-row" data-goto="${clip ? "clips" : "calendar"}" data-goto-target="${clip ? `card-clip-${clip.id}` : `card-slot-${s.id}`}">
         <span class="glance-time">${esc(s.time_label || "")}</span>
-        <span class="glance-name">${esc(slotTitle(s, clip))}<span class="glance-plat"> · ${esc(platformsLabel(s))}</span>${manual ? ` <span class="manual-badge">MANUAL SCHEDULE</span>` : ""}</span>
+        <span class="glance-name">${esc(slotTitle(s, clip))}<span class="glance-plat"> · ${esc(platformsLabel(s))}</span></span>
         <span class="glance-status">${esc(status)}</span>
       </div>`;
       }).join("")}
@@ -2205,11 +2297,11 @@ async function clipCard(c) {
     slotRow = srow || null;
   }
   let video = "";
-  // Edit flow (David, Dec 15, 2026): the moment an edit is posted on
-  // a clip, that version is hidden from the card — no player, no
-  // download — while the card sits back at Building, and it returns
-  // only when the rebuilt clip lands and clears the pending edit.
-  if (c.storage_path && !pendingEdit(c)) {
+  // Edit flow (David, Dec 15, 2026): the moment a clip goes back
+  // to Building for any rework, that version is hidden from the
+  // card — no player, no download — and it returns only when the
+  // rebuilt clip lands at Clip review and clears the pending edit.
+  if (c.storage_path && versionVisible(c.status, !!pendingEdit(c))) {
     const { data } = await supa.storage
       .from("clips").createSignedUrl(c.storage_path, 3600);
     const { data: th } = await supa.storage
