@@ -403,6 +403,7 @@ textarea, input[type="text"], input[type="password"] {
 .pill-building { background: #2f6fd0; }
 .pill-queued { background: #71808e; }
 .status-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.approved-by-row { margin-top: 6px; }
 .stage { font-size: 10.5px; line-height: 1.25; padding: 3px 7px; border: 1px solid transparent; border-radius: 999px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; min-height: 22px; box-sizing: border-box; }
 .stage-done { background: var(--accent); color: var(--accent-ink); opacity: 0.75; }
 .stage-now { background: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: 0 0 0 2px var(--border-strong); }

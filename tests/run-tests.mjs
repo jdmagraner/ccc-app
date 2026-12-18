@@ -205,6 +205,22 @@ test("calendar scoreboard pure logic: month grid, day views, winners, day levels
   assert(eye.includes('class="cal-eye"') && eye.includes("<svg") && eye.includes('viewBox="0 0 24 24"'), "the eye icon is missing or malformed");
 });
 
+test("calendar crown: exactly one, on the best day of the displayed month", "Dec 18, 2026 (David): a crown on every day with a recorded winner was noise — nearly every day has one — so the crown now marks only the day with the highest total TikTok views in the displayed month. Shoulder days belong to their own month and never compete; a month with no views data gets no crown. The day-detail winner badge is untouched", () => {
+  const m = app.match(/\/\/ CAL-PURE-BEGIN([\s\S]*?)\/\/ CAL-PURE-END/);
+  assert(m, "could not extract the CAL-PURE block");
+  const cal = new Function(`${m[1]}; return { calMonthBestDay };`)();
+  const totals = { "2026-11-30": 999, "2026-12-16": 173, "2026-12-17": 162, "2026-12-02": 40, "2027-01-02": 500 };
+  assert(cal.calMonthBestDay(totals, "2026-12-01") === "2026-12-16", "the crown must sit on December's highest-views day, not a shoulder day");
+  assert(cal.calMonthBestDay(totals, "2026-11-01") === "2026-11-30", "November's crown is its own best day");
+  assert(cal.calMonthBestDay({}, "2026-12-01") === null, "a month with no views data gets no crown");
+  assert(cal.calMonthBestDay({ "2026-12-16": 0 }, "2026-12-01") === null, "a month of zero-view days gets no crown");
+  assert(cal.calMonthBestDay(null, "2026-12-01") === null, "missing totals must not throw or invent a crown");
+  includes(app, "calMonthBestDay(dayViews, calendarMonth)", "the grid does not compute the month's best day");
+  includes(app, "iso === monthBest", "the crown does not render from the month's best day");
+  excludes(app, "winners[iso] ? `<span class=\"cal-cell-crown\">", "the crown is back on every recorded-winner day");
+  includes(app, "calWinnersByDay(nums)", "the day-detail winner data was removed with the daily crown");
+});
+
 test("calendar streak coloring: full days glow gold in both themes", "Dec 17, 2026 (David's pick: the scoreboard with option 2's coloring): a day that posted all three TikTok slots lights up, a partial day tints, a missed day shades red — in the CCC dark theme and the System light theme alike", () => {
   includes(app, "cal-lvl-${sum.level}", "grid cells do not carry their day level");
   includes(app, "cal-cell-crown", "winner crown missing from the day cells");
@@ -823,6 +839,32 @@ test("fix package: actor names resolve to a real name, never Someone", "Dec 15, 
   assert(f.actorNameFor("unknown-id", null, profs) === "Muse", "an unresolved actor must fall back to a real name");
   excludes(app, '|| "Someone"', "the Someone fallback came back in code");
   includes(app, "_actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs)", "edit history no longer resolves names through actorNameFor");
+});
+
+test("approved-by label: the card names the brother who approved it", "Dec 18, 2026 (David): the Closer Than A Brother card sat at Scheduled and David had not approved the final version himself — Matthew's 5:24 AM tap had, which counts as David's, but nothing on the card showed it. The label resolves the newest approve action's actor to a brother's name only: the Muse profile, an unstamped tooling action, or an unresolved actor shows NOTHING rather than a wrong name, and the label appears only at Approved or beyond", () => {
+  const m = app.match(/\/\/ FIX15-PURE-BEGIN([\s\S]*?)\/\/ FIX15-PURE-END/);
+  assert(m, "could not extract the FIX15 pure block");
+  const f = new Function(`${m[1]}; return { approverLabelFor, approvedByLabel, MUSE_PROFILE_ID };`)();
+  const profs = [
+    { id: "d1", display_name: "David" },
+    { id: "m1", display_name: "Matthew" },
+    { id: f.MUSE_PROFILE_ID, display_name: "Muse" },
+  ];
+  assert(f.approverLabelFor("m1", "Matthew", profs) === "Matthew", "a brother's approval must resolve to his name");
+  assert(f.approverLabelFor("d1", null, profs) === "David", "the profiles list must resolve the approver by actor id");
+  assert(f.approverLabelFor(f.MUSE_PROFILE_ID, "Muse", profs) === null, "the Muse profile is never the approver label");
+  assert(f.approverLabelFor(null, null, profs) === null, "an unstamped tooling action shows no approver");
+  assert(f.approverLabelFor("unknown-id", null, profs) === null, "an unresolved actor shows no approver rather than a wrong name");
+  assert(f.approvedByLabel({ status: "scheduled", _approvedBy: "Matthew" }) === "Approved by Matthew", "a scheduled clip must read Approved by Matthew");
+  assert(f.approvedByLabel({ status: "posted", _approvedBy: "David" }) === "Approved by David", "the label must stay after posting");
+  assert(f.approvedByLabel({ status: "approved", _approvedBy: "Matthew" }) === "Approved by Matthew", "an approved clip must carry the label");
+  assert(f.approvedByLabel({ status: "ready", _approvedBy: "Matthew" }) === "", "a clip still in review shows no label");
+  assert(f.approvedByLabel({ status: "scheduled", _approvedBy: null }) === "", "no named approver, no label");
+  assert(f.approvedByLabel({ status: "scheduled" }) === "", "a clip with no approve stamp shows no label");
+  includes(app, "c._approvedBy = approverLabelFor(a.actor_id, a.profiles?.display_name, profs)", "the loaders no longer stamp the approver from the newest approve action");
+  includes(app, "approvedByPill(clip)", "slot cards do not render the approved-by pill");
+  includes(app, "approvedByPill(c)", "clip cards do not render the approved-by pill");
+  includes(app, 'class="pill pill-approved"', "the approved-by pill lost its approved styling");
 });
 
 test("fix package: stage taps derive from the latest recorded state", "Dec 15, 2026 (First Place incident): Matthew's Approve and Scheduled taps landed on cards whose flow was already decided, and a duplicate approve was misread as a final approval. stageTapFor offers only the one stage a clip can still move to, and the handlers re-read the status and block duplicate taps without logging them", () => {

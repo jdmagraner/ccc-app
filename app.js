@@ -866,6 +866,32 @@ function actorNameFor(actorId, joinedName, profiles) {
   return "Muse";
 }
 
+// Who APPROVED a clip, for the "Approved by" label on the card
+// (David, Dec 18, 2026): David reviewed the Dec 18 Closer Than A
+// Brother card at Scheduled, had not approved the final version
+// himself, and had no way to see that Matthew's tap had moved it.
+// The label names only a brother: the Muse profile, an unstamped
+// tooling action (no actor), or anything that resolves no further
+// than the actorNameFor fallback returns NOTHING here — the card
+// shows no label rather than a wrong name.
+function approverLabelFor(actorId, joinedName, profiles) {
+  if (!actorId || actorId === MUSE_PROFILE_ID) return null;
+  const name = actorNameFor(actorId, joinedName, profiles);
+  if (!name || name === "Muse") return null;
+  return name;
+}
+
+// The card's "Approved by <name>" text (David, Dec 18, 2026): only
+// once the clip is actually Approved or beyond (scheduled, posted),
+// and only from the approver the loaders stamped from the NEWEST
+// approve action (_approvedBy). A clip still in review, or one
+// whose approval cannot be named, shows nothing.
+function approvedByLabel(c) {
+  if (!c || !c._approvedBy) return "";
+  if (!["approved", "scheduled", "posted"].includes(c.status)) return "";
+  return `Approved by ${c._approvedBy}`;
+}
+
 // Which stage taps a card offers, from the clip's LATEST recorded
 // status (Dec 15, 2026): a stage already reached is never offered
 // again — no Approve on an approved/scheduled/posted clip, no
@@ -1137,6 +1163,16 @@ function statusBar(clip, slot) {
   }).join("")}</div>`;
 }
 
+// The "Approved by" pill under the status bar (David, Dec 18,
+// 2026): whose approval moved this clip, in plain words, so the
+// other brother can see at a glance that the card was handled and
+// by whom. Renders only when approvedByLabel has a name to show.
+function approvedByPill(clip) {
+  const label = clip ? approvedByLabel(clip) : "";
+  if (!label) return "";
+  return `<div class="approved-by-row"><span class="pill pill-approved">${esc(label)}</span></div>`;
+}
+
 // Clip thumbnails (David, Dec 4, 2026): every clip file has a poster
 // image stored next to it, named by swapping .mp4 for _thumb.jpg. The
 // video tag uses it as its poster so cards show a real frame of the
@@ -1289,7 +1325,10 @@ async function clipsBySlot(slots) {
       if (!c) continue;
       if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
-      if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) c._lastApproveAt = a.created_at;
+      if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) {
+        c._lastApproveAt = a.created_at;
+        c._approvedBy = approverLabelFor(a.actor_id, a.profiles?.display_name, profs);
+      }
       if (a.verb === "edit" || a.verb === "concept_edit") {
         (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
         if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
@@ -1589,6 +1628,7 @@ function slotCard(s, clip) {
       </div>
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.slot_type !== "story" && (s.status === "planned" || s.status === "requested") ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
+      ${clip ? approvedByPill(clip) : ""}
       ${clip ? conceptSection(clip, s) : ""}
       ${clip && clip._signedUrl && !conceptBlocksClip(clip, s) && versionVisible(clip.status, !!pendingEdit(clip)) ? mediaTag(clip) : ""}
       ${clip && !conceptBlocksClip(clip, s) ? downloadRow(clip) : ""}
@@ -2386,7 +2426,10 @@ async function clipCard(c) {
   for (const a of acts || []) {
     if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
-    if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) c._lastApproveAt = a.created_at;
+    if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) {
+      c._lastApproveAt = a.created_at;
+      c._approvedBy = approverLabelFor(a.actor_id, a.profiles?.display_name, profs);
+    }
     if (a.verb === "edit" || a.verb === "concept_edit") {
       (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
       if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
@@ -2423,6 +2466,7 @@ async function clipCard(c) {
       </div>
       <div class="muted">${esc(c.songs?.title || "")}${slotRow ? manualBadge(slotRow, c) : ""}</div>
       ${statusBar(c, slotRow)}
+      ${approvedByPill(c)}
       ${conceptSection(c, slotRow)}
       ${conceptBlocksClip(c, slotRow) ? "" : video}
       ${conceptBlocksClip(c, slotRow) ? "" : downloadRow(c)}
@@ -3214,8 +3258,9 @@ document.addEventListener("click", async (e) => {
 // duplicated the Deck — the same full cards stretched across a week —
 // and David never opened it. Now the tab is the record book: a real
 // month grid where each day shows what actually happened (the day's
-// TikTok views from the analytics Day rows, a crown on the day whose
-// winner the analytics runs recorded, and a dot per TikTok post:
+// TikTok views from the analytics Day rows, one crown on the best
+// day of the month — David, Dec 18, 2026: a crown on every day with
+// a winner was noise — and a dot per TikTok post:
 // filled when it posted, hollow red when it was missed), with streak
 // coloring — a day that posted all three TikTok slots glows gold, a
 // partial day is tinted, a missed day is shaded red, so the month's
@@ -3275,6 +3320,27 @@ function calDayViews(nums) {
     (out[m[1]] = out[m[1]] || {})[m[2]] = Number(n.value) || 0;
   }
   return out;
+}
+// The ONE crown of a displayed month (David, Dec 18, 2026): a crown
+// on every day with a recorded winner was noise — nearly every day
+// has one — so the crown now marks only the best day of the month,
+// the day with the highest total TikTok views (the same day totals
+// the cells show). Only days OF the displayed month compete;
+// shoulder days from the neighbor months belong to their own month.
+// While the month is still running this is best-so-far and can
+// move; a past month's crown is final. A month with no views data
+// at all gets no crown (null). The day's own winner still shows in
+// the day-detail panel, unchanged.
+function calMonthBestDay(dayViews, monthIso) {
+  const prefix = String(monthIso || "").slice(0, 7);
+  if (!prefix) return null;
+  let best = null, bestViews = 0;
+  for (const iso of Object.keys(dayViews || {})) {
+    if (!iso.startsWith(prefix + "-")) continue;
+    const v = Number(dayViews[iso]) || 0;
+    if (v > bestViews) { bestViews = v; best = iso; }
+  }
+  return best;
 }
 // "Winner · <Day ISO> · <Platform> · <Title>" rows: the winner the
 // analytics runs recorded for a day (the pick that feeds that night's
@@ -3472,7 +3538,7 @@ function wireCalRows() {
 
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">The scoreboard: what actually posted, day by day. The number with the eye is the day's TikTok views, 👑 marks the day's recorded winner, each round dot is one of the day's TikTok posts, and each diamond under them is one of the day's stories — filled when it posted, hollow red when it was missed. A day that posted all three glows gold. Tap a day for its full list and cards.</div>
+    <div class="muted" style="margin-bottom:8px">The scoreboard: what actually posted, day by day. The number with the eye is the day's TikTok views, 👑 marks the best day of the month, each round dot is one of the day's TikTok posts, and each diamond under them is one of the day's stories — filled when it posted, hollow red when it was missed. A day that posted all three glows gold. Tap a day for its full list and cards.</div>
     <div id="cal-board"><div class="empty">Loading the month...</div></div>
     <div id="cal-detail"></div>
     <h2 class="section-title">The day's cards</h2>
@@ -3532,6 +3598,7 @@ async function renderCalendar() {
   }
 
   const winners = calWinnersByDay(nums);
+  const monthBest = calMonthBestDay(dayViews, calendarMonth);
   calCache = { slotsByDay, clipMap, dayViews, winners, today };
 
   const cellFor = (iso) => {
@@ -3560,7 +3627,7 @@ async function renderCalendar() {
       iso === calendarDay ? "cal-cell-sel" : ""].filter(Boolean).join(" ");
     return `
     <button type="button" class="${classes}" data-cal-cell="${iso}">
-      <span class="cal-cell-top"><span class="cal-cell-num">${new Date(iso + "T12:00:00").getDate()}</span>${winners[iso] ? `<span class="cal-cell-crown">👑</span>` : ""}</span>
+      <span class="cal-cell-top"><span class="cal-cell-num">${new Date(iso + "T12:00:00").getDate()}</span>${iso === monthBest ? `<span class="cal-cell-crown">👑</span>` : ""}</span>
       ${dayViews[iso] !== undefined ? `<span class="cal-cell-views">${Number(dayViews[iso]).toLocaleString()}${calEyeSVG()}</span>` : `<span class="cal-cell-views"></span>`}
       ${dots ? `<span class="cal-cell-dots">${dots}</span>` : ""}
       ${diamonds ? `<span class="cal-cell-stories">${diamonds}</span>` : ""}
@@ -3575,7 +3642,7 @@ async function renderCalendar() {
     </div>
     <div class="cal-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
     <div class="cal-grid" id="cal-grid">${grid.map(cellFor).join("")}</div>
-    <div class="muted cal-legend">● post posted · ○ post missed · ◆ story posted · ♢ story missed · 👑 the day's winner. Gold glow = all three posts up.</div>`;
+    <div class="muted cal-legend">● post posted · ○ post missed · ◆ story posted · ♢ story missed · 👑 best day of the month. Gold glow = all three posts up.</div>`;
   $("#cal-detail").innerHTML = calDetailHTML(calendarDay);
   $("#cal-cards").innerHTML = calCardsHTML(calendarDay);
   wireCalRows();
