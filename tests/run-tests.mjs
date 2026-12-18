@@ -159,7 +159,7 @@ test("calendar is a month scoreboard grid, not a second Deck", "Dec 17, 2026 (Da
 test("calendar scoreboard pure logic: month grid, day views, winners, day levels", "Dec 17, 2026: the scoreboard's numbers must come only from what the analytics runs actually stored — Day rows for daily totals, Winner rows for recorded winners (never an invented winner), and slot/clip truth for posted vs missed — so the pure helpers are exercised directly", () => {
   const m = app.match(/\/\/ CAL-PURE-BEGIN([\s\S]*?)\/\/ CAL-PURE-END/);
   assert(m, "could not extract the CAL-PURE block");
-  const cal = new Function(`${m[1]}; return { calMonthGrid, calShiftMonthISO, calMonthStartISO, calDayViews, calWinnersByDay, calDaySummary };`)();
+  const cal = new Function(`${m[1]}; return { calMonthGrid, calShiftMonthISO, calMonthStartISO, calDayViews, calWinnersByDay, calDaySummary, calStorySummary, calEyeSVG };`)();
   // December 2026: the 1st is a Tuesday, so the grid runs from
   // Sunday Nov 29 through Saturday Jan 2 — 35 cells.
   const dec = cal.calMonthGrid("2026-12-01");
@@ -192,6 +192,17 @@ test("calendar scoreboard pure logic: month grid, day views, winners, day levels
   assert(cal.calDaySummary([M, M, M]).level === "missed", "a past day with nothing posted must read missed");
   assert(cal.calDaySummary([U, U, U]).level === "upcoming", "a future day must read upcoming");
   assert(cal.calDaySummary([]).level === "none", "a day with no TikTok slots must read none");
+  // Story diamonds (Dec 17, later): one state per story slot, in
+  // slot order — posted fills, due-and-unposted reads missed, still
+  // ahead reads open; a day with no story slots has no row at all.
+  const story = cal.calStorySummary([P, M, U, P]);
+  assert(story.total === 4 && story.posted === 2, "story summary lost its counts");
+  assert(story.states.join(",") === "posted,missed,open,posted", `story states wrong or out of order: ${story.states.join(",")}`);
+  assert(cal.calStorySummary([]).total === 0 && cal.calStorySummary([]).states.length === 0, "a day with no stories must produce no diamonds");
+  assert(cal.calStorySummary().total === 0, "story summary must tolerate a missing list");
+  // The eye that replaced the word "views" next to the count.
+  const eye = cal.calEyeSVG();
+  assert(eye.includes('class="cal-eye"') && eye.includes("<svg") && eye.includes('viewBox="0 0 24 24"'), "the eye icon is missing or malformed");
 });
 
 test("calendar streak coloring: full days glow gold in both themes", "Dec 17, 2026 (David's pick: the scoreboard with option 2's coloring): a day that posted all three TikTok slots lights up, a partial day tints, a missed day shades red — in the CCC dark theme and the System light theme alike", () => {
@@ -204,6 +215,36 @@ test("calendar streak coloring: full days glow gold in both themes", "Dec 17, 20
   includes(css, ".cal-lvl-missed", "missed-day shade missing");
   includes(css, 'html[data-theme="light"] .cal-lvl-full', "full-day glow has no light-theme treatment");
   includes(css, ".cal-grid {", "month grid layout missing");
+});
+
+test("calendar day cells: eye icon instead of the word views, diamonds for the day's stories", "Dec 17, 2026 (David): the word 'views' ate the little day cell's width — the count now pairs with a small eye icon, and the freed space carries a row of diamonds, one per story slot that day, deliberately a different shape from the round post dots so the two rows never blur. A day with no story slots shows no diamond row", () => {
+  includes(app, "${calEyeSVG()}", "day cells no longer pair the view count with the eye icon");
+  excludes(app, 'dayViews[iso]).toLocaleString()} views', "the word views came back next to the calendar day count");
+  includes(app, "calStorySummary(daySlots.filter((s) => s.slot_type === \"story\")", "day cells do not summarize the day's story slots");
+  includes(app, "cal-dia cal-dia-${st}", "story diamonds are not rendered per story state");
+  includes(app, 'class="cal-cell-stories"', "the story diamond row container is missing from the cell");
+  includes(app, "Stories that day:", "the day detail lost its stories summary line");
+  const css = read("styles.css");
+  includes(css, ".cal-eye {", "eye icon sizing missing");
+  includes(css, ".cal-dia {", "story diamond style missing");
+  includes(css, ".cal-dia-missed", "missed-story diamond style missing");
+  includes(css, ".cal-dia-open", "upcoming-story diamond style missing");
+  includes(css, "transform: rotate(45deg)", "the diamonds are not diamonds (no 45-degree rotation)");
+});
+
+test("floating back-to-top button: in the shell, deep-scroll only, above the dock", "Dec 17, 2026 (David): the long tabs (Deck, Calendar, Outreach, Decisions, More) run deep and getting back to the top was a long thumb climb. One shell-level button, pinned low on the right above the dock, appears only past 600px of scroll, smooth-scrolls to the top, hides again near the top, and stays hidden on Chat (which scrolls inside its own layout)", () => {
+  includes(index, 'id="back-top"', "the back-to-top button is missing from the app shell");
+  includes(index, 'class="back-top hidden"', "the button does not start hidden");
+  includes(index, 'aria-label="Back to top"', "the button lost its accessible label");
+  includes(app, "function syncBackTop()", "the show/hide sync is missing");
+  includes(app, "> 600", "the deep-scroll threshold is missing or changed");
+  includes(app, 'currentTab === "chat"', "the button is not kept out of the Chat tab");
+  includes(app, 'window.addEventListener("scroll", syncBackTop, { passive: true })', "the scroll listener is not wired");
+  includes(app, 'window.scrollTo({ top: 0, behavior: "smooth" })', "the tap no longer smooth-scrolls to the top");
+  const css = read("styles.css");
+  includes(css, ".back-top {", "back-to-top styles missing");
+  includes(css, "position: fixed", "the button is not pinned to the screen");
+  includes(css, "env(safe-area-inset-bottom)", "the button ignores the iPhone safe area above the dock");
 });
 
 test("calendar day tap opens the detail; a detail row lands on the day's full card", "Dec 17, 2026: tapping a day shows that day's slots in time order with their status and the winner badged, and the day's full cards render below (card access is not lost with the week view); tapping a detail row lands on the slot's full card, staying on Calendar, the way the old summary entries did", () => {

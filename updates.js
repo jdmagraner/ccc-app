@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-17-calendar-eye-stories-backtotop", title: "Calendar days show stories too, and every long page gets a ride back to the top", date: "Dec 17, 2026",
+    body: "Two upgrades from tonight. First, the Calendar scoreboard got tighter: the word views on each day is now a small eye next to the number, and the space that freed up carries a row of little diamonds under the post dots — one diamond for each of the day's stories (the verse, the check-in, Family Moment, and the pointer). A filled diamond means that story posted; a hollow red one means it was missed, so a full story day reads as four filled diamonds. Tap a day and its detail now says how many of its stories posted, too. Second, a back-to-top button: on the long pages (Deck, Calendar, Outreach, Decisions, More), scroll down a ways and a small round arrow button appears low on the right, above the tab bar. Tap it and the page glides back to the top. It tucks away again when you are near the top, and it stays out of the way in Chat." },
   { id: "2026-12-17-clean-logo-icon", title: "The home-screen icon wears the clean logo now", date: "Dec 17, 2026",
     body: "The app icon on your home screen still showed the old logo. It now uses the clean logo, the same one on the Facebook, Instagram, and YouTube profiles. If your home screen still shows the old one, remove the shortcut and add the app to your home screen again, and the clean logo will be there." },
   { id: "2026-12-17-calendar-scoreboard", title: "Calendar is now the scoreboard", date: "Dec 17, 2026",

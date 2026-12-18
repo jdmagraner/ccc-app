@@ -22,7 +22,7 @@
       if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
     } catch (e) { /* private mode */ }
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261217-04">
+  <link rel="stylesheet" href="styles.css?v=20261217-05">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -113,9 +113,16 @@
         <span>More</span>
       </button>
     </nav>
+
+    <!-- Back to top (Dec 17, 2026): floating button for the long
+         tabs, pinned low on the right above the dock. Starts
+         hidden; app.js shows it once the page is scrolled deep. -->
+    <button id="back-top" class="back-top hidden" type="button" aria-label="Back to top" title="Back to top">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+    </button>
   </div>
 
-  <script src="updates.js?v=20261217-04"></script>
-  <script src="app.js?v=20261217-04"></script>
+  <script src="updates.js?v=20261217-05"></script>
+  <script src="app.js?v=20261217-05"></script>
 </body>
 </html>

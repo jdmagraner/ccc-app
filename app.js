@@ -590,6 +590,29 @@ document.querySelectorAll(".dock-btn").forEach((btn) => {
   btn.addEventListener("click", () => renderTab(btn.dataset.tab));
 });
 
+// ---------------------------------------------------------------------------
+// Floating back-to-top (David, Dec 17, 2026): the long tabs (Deck,
+// Calendar, Outreach, Decisions, More…) run deep, and getting back
+// to the top meant a long thumb climb. One small button lives in
+// the shell, pinned low on the right above the dock: it appears
+// once David has scrolled well down the page (past 600px) and
+// smooth-scrolls the window back to the top. The page scroll is
+// the window's on every tab but Chat, whose list scrolls inside
+// its own fixed layout, so the button stays hidden there. Wired
+// once here; renderTab re-syncs it on every tab switch.
+// ---------------------------------------------------------------------------
+function syncBackTop() {
+  const btn = document.getElementById("back-top");
+  if (!btn) return;
+  const deep = (window.scrollY || document.documentElement.scrollTop || 0) > 600;
+  btn.classList.toggle("hidden", !deep || currentTab === "chat");
+}
+window.addEventListener("scroll", syncBackTop, { passive: true });
+const backTopBtn = document.getElementById("back-top");
+if (backTopBtn) {
+  backTopBtn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+}
+
 // Keep-your-place, take two (David, Dec 4, 2026, evening): the first
 // version saved only the window scroll and restored it once, and ANY
 // recorded action (approve, edit, stage tap, outreach done) still
@@ -715,6 +738,7 @@ function renderTab(tab) {
   document.querySelectorAll(".dock-btn").forEach((b) =>
     b.classList.toggle("active", b.dataset.tab === tab)
   );
+  syncBackTop();
   const renderPromise = ({ home: renderHome, clips: renderClips, calendar: renderCalendar,
      decisions: renderDecisions, chat: renderChat, more: renderMore,
      analytics: renderAnalytics, plan: renderPlan, archived: renderArchived, updates: renderUpdates, outreach: renderOutreach, fame: renderFame, videos: renderVideos, videoproject: renderVideoProject })[tab]();
@@ -3195,7 +3219,11 @@ document.addEventListener("click", async (e) => {
 // filled when it posted, hollow red when it was missed), with streak
 // coloring — a day that posted all three TikTok slots glows gold, a
 // partial day is tinted, a missed day is shaded red, so the month's
-// rhythm reads at a glance. Tapping a day opens its detail below the
+// rhythm reads at a glance. The view count pairs its number with a
+// small eye icon instead of the word "views" (David, Dec 17, later),
+// and under the post dots each day carries a row of small diamonds,
+// one per story slot, so the day's stories read at a glance too.
+// Tapping a day opens its detail below the
 // grid (every slot in time order with its status, the winner badged)
 // and that day's full cards under it, so no card access is lost.
 // Month arrows replace the old week dropdown; shoulder days from the
@@ -3284,6 +3312,28 @@ function calDaySummary(entries) {
     else level = "upcoming";
   }
   return { total, posted, missed, level };
+}
+// One day's stories, from normalized slot facts ({ posted, due }
+// per story slot — verse, check-in, Family Moment, pointer). The
+// cell draws one small DIAMOND per story slot, a deliberately
+// different shape from the round TikTok post dots so the two rows
+// never blur together: "posted" fills, "missed" (due and not
+// posted) hollows red, "open" (still ahead) hollows plain. States
+// stay in slot order, so the row reads in the day's time order.
+function calStorySummary(entries) {
+  const list = entries || [];
+  return {
+    total: list.length,
+    posted: list.filter((e) => e.posted).length,
+    states: list.map((e) => (e.posted ? "posted" : e.due ? "missed" : "open")),
+  };
+}
+// The eye that rides next to a day's view count (David, Dec 17,
+// 2026): the word "views" ate the cell's width, so the number now
+// pairs with this small inline eye instead and the freed space
+// carries the story diamonds.
+function calEyeSVG() {
+  return `<svg class="cal-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
 }
 // CAL-PURE-END
 
@@ -3387,6 +3437,15 @@ function calDetailHTML(iso) {
       <h3>${esc(fmtDayISO(iso))}${iso === c.today ? ` <span class="pill pill-ready">Today</span>` : ""}</h3>
       ${views !== undefined ? `<div class="muted">TikTok views that day: <strong>${Number(views).toLocaleString()}</strong></div>` : ""}
       ${winner ? `<div class="muted">👑 Winner: <strong>${esc(winner.title)}</strong>${winner.metrics && winner.metrics["Views"] !== undefined ? ` — ${Number(winner.metrics["Views"]).toLocaleString()} views` : ""}</div>` : ""}
+      ${(() => {
+        const stories = daySlots.filter((s) => s.slot_type === "story");
+        if (!stories.length) return "";
+        const ss = calStorySummary(stories.map((s) => ({
+          posted: slotPosted(s, c.clipMap[s.id]),
+          due: slotDue(s, c.today),
+        })));
+        return `<div class="muted">◆ Stories that day: <strong>${ss.posted} of ${ss.total} posted</strong></div>`;
+      })()}
       ${rows || `<div class="empty">Nothing planned this day.</div>`}
     </div>`;
 }
@@ -3413,7 +3472,7 @@ function wireCalRows() {
 
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">The scoreboard: what actually posted, day by day. The number on a day is its TikTok views, 👑 marks the day's recorded winner, and each dot is one of the day's TikTok posts — filled when it posted, hollow red when it was missed. A day that posted all three glows gold. Tap a day for its full list and cards.</div>
+    <div class="muted" style="margin-bottom:8px">The scoreboard: what actually posted, day by day. The number with the eye is the day's TikTok views, 👑 marks the day's recorded winner, each round dot is one of the day's TikTok posts, and each diamond under them is one of the day's stories — filled when it posted, hollow red when it was missed. A day that posted all three glows gold. Tap a day for its full list and cards.</div>
     <div id="cal-board"><div class="empty">Loading the month...</div></div>
     <div id="cal-detail"></div>
     <h2 class="section-title">The day's cards</h2>
@@ -3487,6 +3546,14 @@ async function renderCalendar() {
         : slotDue(s, today) ? "cal-dot cal-dot-missed" : "cal-dot cal-dot-open";
       return `<span class="${cls}"></span>`;
     }).join("");
+    // Story diamonds: one per story slot that day, in time order —
+    // a shape apart from the post dots on purpose (David, Dec 17).
+    const storySum = calStorySummary(daySlots.filter((s) => s.slot_type === "story")
+      .map((s) => ({
+        posted: slotPosted(s, clipMap[s.id]),
+        due: slotDue(s, today),
+      })));
+    const diamonds = storySum.states.map((st) => `<span class="cal-dia cal-dia-${st}"></span>`).join("");
     const classes = ["cal-cell", `cal-lvl-${sum.level}`,
       iso.slice(0, 7) !== calendarMonth.slice(0, 7) ? "cal-cell-out" : "",
       iso === today ? "cal-cell-today" : "",
@@ -3494,8 +3561,9 @@ async function renderCalendar() {
     return `
     <button type="button" class="${classes}" data-cal-cell="${iso}">
       <span class="cal-cell-top"><span class="cal-cell-num">${new Date(iso + "T12:00:00").getDate()}</span>${winners[iso] ? `<span class="cal-cell-crown">👑</span>` : ""}</span>
-      ${dayViews[iso] !== undefined ? `<span class="cal-cell-views">${Number(dayViews[iso]).toLocaleString()} views</span>` : `<span class="cal-cell-views"></span>`}
+      ${dayViews[iso] !== undefined ? `<span class="cal-cell-views">${Number(dayViews[iso]).toLocaleString()}${calEyeSVG()}</span>` : `<span class="cal-cell-views"></span>`}
       ${dots ? `<span class="cal-cell-dots">${dots}</span>` : ""}
+      ${diamonds ? `<span class="cal-cell-stories">${diamonds}</span>` : ""}
     </button>`;
   };
 
@@ -3507,7 +3575,7 @@ async function renderCalendar() {
     </div>
     <div class="cal-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
     <div class="cal-grid" id="cal-grid">${grid.map(cellFor).join("")}</div>
-    <div class="muted cal-legend">● posted · ○ missed · 👑 the day's winner. Gold glow = all three posted.</div>`;
+    <div class="muted cal-legend">● post posted · ○ post missed · ◆ story posted · ♢ story missed · 👑 the day's winner. Gold glow = all three posts up.</div>`;
   $("#cal-detail").innerHTML = calDetailHTML(calendarDay);
   $("#cal-cards").innerHTML = calCardsHTML(calendarDay);
   wireCalRows();

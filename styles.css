@@ -239,6 +239,34 @@ main {
 .dock-btn.active { color: var(--accent); font-weight: 700; }
 html[data-theme="dark"] .dock-btn.active { filter: drop-shadow(0 0 9px rgba(227, 50, 36, 0.45)); }
 
+/* Back to top (Dec 17, 2026): a small floating button for the long
+   tabs, pinned low on the right ABOVE the dock so it never covers
+   the navigation, semi-transparent so card buttons underneath stay
+   readable, and hidden until the page is scrolled deep (app.js
+   toggles .hidden past 600px and always on the Chat tab). */
+.back-top {
+  position: fixed;
+  right: 14px;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  z-index: 25;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.92;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.back-top svg { width: 20px; height: 20px; }
+html[data-theme="light"] .back-top { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+
 /* ---------- cards & controls ---------- */
 .card {
   background: var(--surface);
@@ -923,7 +951,7 @@ div.quote { cursor: default; }
   display: flex;
   flex-direction: column;
   gap: 1px;
-  min-height: 62px;
+  min-height: 70px;
   padding: 5px 5px 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -937,11 +965,19 @@ div.quote { cursor: default; }
 .cal-cell-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px; }
 .cal-cell-num { font-weight: 800; font-size: 0.85rem; }
 .cal-cell-crown { font-size: 0.7rem; line-height: 1.1; }
-.cal-cell-views { font-size: 0.64rem; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; }
+.cal-cell-views { display: flex; align-items: center; gap: 3px; font-size: 0.64rem; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; }
+.cal-eye { width: 11px; height: 11px; flex: 0 0 auto; }
 .cal-cell-dots { display: flex; gap: 3px; margin-top: auto; padding-top: 3px; }
 .cal-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f9e44; flex: 0 0 auto; }
 .cal-dot-missed { background: transparent; border: 1.5px solid #d64541; }
 .cal-dot-open { background: transparent; border: 1.5px solid var(--border-strong); }
+/* Story diamonds (Dec 17, 2026): one small rotated square per story
+   slot under the post dots — a shape apart from the round dots so
+   the day's stories never blur into its posts. */
+.cal-cell-stories { display: flex; gap: 5px; padding-top: 4px; padding-left: 1px; }
+.cal-dia { width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold); flex: 0 0 auto; }
+.cal-dia-missed { background: transparent; border: 1.5px solid #d64541; }
+.cal-dia-open { background: transparent; border: 1.5px solid var(--border-strong); }
 .cal-lvl-full {
   background: linear-gradient(180deg, rgba(233, 161, 59, 0.38), rgba(233, 161, 59, 0.16));
   border-color: var(--gold);
