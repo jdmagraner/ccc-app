@@ -1539,12 +1539,6 @@ function storyTitle(s, clip) {
   }
   return "Story";
 }
-// Post/story counts for one day's slots, for the Calendar week strip.
-function dayCounts(daySlots) {
-  const posts = (daySlots || []).filter((s) => s.slot_type !== "story").length;
-  const stories = (daySlots || []).filter((s) => s.slot_type === "story").length;
-  return { posts, stories };
-}
 // A clip's style/format when it is known: named in the clip title or
 // its concept note (Cinematic, Scenery, Cartoon, Lyric card...).
 function clipStyle(clip) {
@@ -3192,33 +3186,111 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Calendar (David, Dec 5, 2026, voice call + his sketch; reshaped
-// Dec 6, 2026, voice call): the SUMMARY VIEW on top and the full
-// week below it. The summary's header is a week DROPDOWN
-// ("Dec 6 - Dec 13"): picking a week, past weeks included,
-// re-renders the whole view for that week from the stored slots and
-// clips (nothing is archived away, so past weeks show what really
-// posted). Each day is a wide column in a sideways swipe (the week
-// does NOT have to fit on one screen): the column head shows the
-// date and its counts ("3 Posts · 2 Stories", every platform
-// counted), and under it the day lists EVERY planned slot as a
-// compact entry: kind and platforms with the stage pill, then time,
-// title, and style when known. BELOW the summary, the full seven
-// days of the selected week appear as full cards in the same design
-// as Tasks (slotCard), in the same kind of sideways swipe: where
-// Tasks carries three days, Calendar carries the
-// whole week. Tapping a summary ENTRY jumps straight to that slot's
-// full card in the week below, staying on the Calendar tab (David,
-// Dec 6, 2026); tapping a day head selects the day and scrolls the
-// week swipe to it. Posted days keep their cards here (this is the
-// archive David reuses old weeks from), with a Done mark in the
-// day head. The old single-line detail rows and the old week list
-// are gone.
+// Calendar (David, Dec 17, 2026): the SCOREBOARD. The old Calendar
+// duplicated the Deck — the same full cards stretched across a week —
+// and David never opened it. Now the tab is the record book: a real
+// month grid where each day shows what actually happened (the day's
+// TikTok views from the analytics Day rows, a crown on the day whose
+// winner the analytics runs recorded, and a dot per TikTok post:
+// filled when it posted, hollow red when it was missed), with streak
+// coloring — a day that posted all three TikTok slots glows gold, a
+// partial day is tinted, a missed day is shaded red, so the month's
+// rhythm reads at a glance. Tapping a day opens its detail below the
+// grid (every slot in time order with its status, the winner badged)
+// and that day's full cards under it, so no card access is lost.
+// Month arrows replace the old week dropdown; shoulder days from the
+// neighbor months render with their real marks, just dimmed. The
+// Deck still carries the next three days of work, unchanged.
 // ---------------------------------------------------------------------------
-let calendarWeekStart = null; // ISO Sunday of the selected week
-let calendarDay = null; // ISO of the selected day inside that week
+// CAL-PURE-BEGIN
+// Self-contained scoreboard logic (no app globals), lifted out by
+// tests/run-tests.mjs and exercised directly, the same pattern as
+// the BATCH6-PURE block.
+function calPad2(n) { return String(n).padStart(2, "0"); }
+function calISOFromParts(y, m, d) { return `${y}-${calPad2(m)}-${calPad2(d)}`; }
+function calShiftISO(iso, n) {
+  const d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return calISOFromParts(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function calMonthStartISO(iso) { return String(iso || "").slice(0, 7) + "-01"; }
+function calShiftMonthISO(monthIso, n) {
+  const d = new Date(calMonthStartISO(monthIso) + "T12:00:00");
+  d.setMonth(d.getMonth() + n);
+  return calISOFromParts(d.getFullYear(), d.getMonth() + 1, 1);
+}
+function calMonthLabel(monthIso) {
+  return new Date(calMonthStartISO(monthIso) + "T12:00:00")
+    .toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+// Every day cell of the month grid: from the Sunday on or before the
+// 1st through the Saturday on or after the last day, so the grid is
+// whole weeks and the shoulder days of the neighbor months show
+// their real marks, just dimmed.
+function calMonthGrid(monthIso) {
+  const first = calMonthStartISO(monthIso);
+  const start = calShiftISO(first, -new Date(first + "T12:00:00").getDay());
+  const last = calShiftISO(calShiftMonthISO(first, 1), -1);
+  const end = calShiftISO(last, 6 - new Date(last + "T12:00:00").getDay());
+  const days = [];
+  for (let iso = start; iso <= end; iso = calShiftISO(iso, 1)) days.push(iso);
+  return days;
+}
+// "Day · YYYY-MM-DD · <Platform>" rows, metric Views: the analytics
+// runs' stored daily totals. Returns { dayIso: { platform: views } }.
+function calDayViews(nums) {
+  const out = {};
+  for (const n of nums || []) {
+    if (n.metric !== "Views") continue;
+    const m = String(n.platform || "").match(/^Day · (\d{4}-\d{2}-\d{2}) · (.+)$/);
+    if (!m) continue;
+    (out[m[1]] = out[m[1]] || {})[m[2]] = Number(n.value) || 0;
+  }
+  return out;
+}
+// "Winner · <Day ISO> · <Platform> · <Title>" rows: the winner the
+// analytics runs recorded for a day (the pick that feeds that night's
+// 8 PM cross-post). Returns { dayIso: { platform, title, metrics } }.
+// A day with no recorded winner is simply absent — the scoreboard
+// never invents one.
+function calWinnersByDay(nums) {
+  const byKey = {};
+  for (const n of nums || []) (byKey[n.platform] = byKey[n.platform] || {})[n.metric] = n.value;
+  const out = {};
+  for (const key of Object.keys(byKey)) {
+    if (!key.startsWith("Winner · ")) continue;
+    const parts = key.slice("Winner · ".length).split(" · ");
+    if (parts.length < 3) continue;
+    if (!out[parts[0]]) out[parts[0]] = { platform: parts[1], title: parts.slice(2).join(" · "), metrics: byKey[key] };
+  }
+  return out;
+}
+// One day's TikTok-post story, from normalized slot facts
+// ({ posted, due } per TikTok post slot; due = its time has passed
+// or the slot itself is marked missed). The level drives the grid
+// coloring: full = every slot posted (the day glows), partial = some
+// posted, missed = the day came and went with nothing posted,
+// upcoming = nothing due yet, none = no TikTok slots that day.
+function calDaySummary(entries) {
+  const list = entries || [];
+  const total = list.length;
+  const posted = list.filter((e) => e.posted).length;
+  const missed = list.filter((e) => !e.posted && e.due).length;
+  let level = "none";
+  if (total > 0) {
+    if (posted === total) level = "full";
+    else if (posted > 0) level = "partial";
+    else if (missed > 0) level = "missed";
+    else level = "upcoming";
+  }
+  return { total, posted, missed, level };
+}
+// CAL-PURE-END
+
+let calendarMonth = null; // ISO first-of-month shown on the grid
+let calendarDay = null; // ISO of the day selected in the grid
 try {
-  calendarWeekStart = sessionStorage.getItem("ccc-calendar-week") || null;
+  calendarMonth = sessionStorage.getItem("ccc-calendar-month") || null;
   calendarDay = sessionStorage.getItem("ccc-calendar-day") || null;
 } catch (e) { /* private mode: selection just will not persist */ }
 
@@ -3237,157 +3309,242 @@ function weekStartISO(iso) {
   return isoFromDate(d);
 }
 
-// One compact entry inside a day column of the week view (David,
-// Dec 5, 2026, clarifying his sketch): line one is the kind and the
-// platforms with the stage pill on the right, line two is the time,
-// the title, and the style when known. Ex: "Post — TikTok
-// (Scheduled)" / "7:30 AM — Pop's Culture — Cinematic".
-function calEntry(s, clip) {
-  const style = clipStyle(clip);
+// The scoreboard's working set for the visible grid, filled by
+// renderCalendar so a day tap can rebuild the detail and the day's
+// cards in place without another fetch.
+let calCache = null;
+
+function isTikTokPostSlot(s) {
+  if (!s || s.slot_type === "story") return false;
+  const p = slotPlatforms(s);
+  return p.length === 1 && p[0] === "TikTok";
+}
+function slotPosted(s, clip) {
+  return (clip && clip.status === "posted") || (s && s.status === "posted");
+}
+function slotDue(s, today) {
+  if (!s) return false;
+  if (s.status === "missed") return true;
+  if (s.slot_date < today) return true;
+  if (s.slot_date > today) return false;
+  const t = s.scheduled_at ? new Date(s.scheduled_at).getTime() : 0;
+  return t > 0 && t < Date.now();
+}
+// The kind label the scoreboard names a slot by: TikTok post, story,
+// pointer story (the 8:15 PM winner pointer), or winner cross-post.
+function calSlotKind(s, clip) {
+  if (!s) return "Post";
+  if (s.slot_type === "story") {
+    return /^8:15\s*PM/i.test(String(s.time_label || "")) || /pointer/i.test(storyTitle(s, clip))
+      ? "Pointer story" : "Story";
+  }
+  if (isCrossPost(s)) return "Winner cross-post";
+  if (isTikTokPostSlot(s)) return "TikTok post";
+  return "Post";
+}
+// Title matching the way Analytics does it: the analytics runs write
+// short titles that do not always match the song title letter for
+// letter, so compare normalized, then on the base title with any
+// parenthetical dropped.
+function calNormTitle(t) { return String(t || "").toLowerCase().replace(/^\d+\s+/, "").trim(); }
+function calTitleMatch(a, b) {
+  const na = calNormTitle(a), nb = calNormTitle(b);
+  return na === nb || na.split("(")[0].trim() === nb.split("(")[0].trim();
+}
+
+function calDetailHTML(iso) {
+  const c = calCache;
+  if (!c) return "";
+  const daySlots = c.slotsByDay[iso] || [];
+  const winner = c.winners[iso] || null;
+  const views = c.dayViews[iso];
+  const rows = daySlots.map((s) => {
+    const clip = c.clipMap[s.id];
+    const posted = slotPosted(s, clip);
+    let status;
+    if (posted) status = "Posted ✓";
+    else if (slotDue(s, c.today)) status = "Missed";
+    else {
+      const cs = clip ? conceptState(clip) : null;
+      const manual = isManualSlot(slotPlatforms(s), s.slot_type, clip ? clip._conceptIdea : "");
+      status = glanceStatus(s.status, clip ? clip.status : null, !!(cs && cs.actionable) && s.slot_type !== "story", manual);
+    }
+    const isWinner = !!winner && !!s.songs?.title && calTitleMatch(s.songs.title, winner.title);
+    const wViews = isWinner && winner.metrics && winner.metrics["Views"] !== undefined
+      ? ` · ${Number(winner.metrics["Views"]).toLocaleString()} views` : "";
+    return `
+    <div class="cal-drow" data-cal-entry="${s.id}">
+      <span class="glance-time">${esc(s.time_label || "")}</span>
+      <span class="cal-drow-main">
+        <span class="cal-drow-name">${esc(slotTitle(s, clip))}${isWinner ? ` <span class="ana-winner">Winner 👑</span>` : ""}</span>
+        <span class="cal-drow-kind">${esc(calSlotKind(s, clip))} · ${esc(platformsLabel(s))}</span>
+      </span>
+      <span class="cal-drow-status">${esc(status)}${esc(wViews)}</span>
+    </div>`;
+  }).join("");
   return `
-  <div class="cal-entry" data-cal-day="${s.slot_date}" data-cal-entry="${s.id}">
-    <span class="cal-entry-top">
-      <strong>${esc(slotKindLabel(s))} — ${esc(platformsLabel(s))}</strong>
-      ${stagePillHTML(clip, s)}
-    </span>
-    <span class="cal-entry-sub">${esc(s.time_label || "")} — ${esc(slotTitle(s, clip))}${style ? ` — ${esc(style)}` : ""}</span>
-  </div>`;
+    <div class="card">
+      <h3>${esc(fmtDayISO(iso))}${iso === c.today ? ` <span class="pill pill-ready">Today</span>` : ""}</h3>
+      ${views !== undefined ? `<div class="muted">TikTok views that day: <strong>${Number(views).toLocaleString()}</strong></div>` : ""}
+      ${winner ? `<div class="muted">👑 Winner: <strong>${esc(winner.title)}</strong>${winner.metrics && winner.metrics["Views"] !== undefined ? ` — ${Number(winner.metrics["Views"]).toLocaleString()} views` : ""}</div>` : ""}
+      ${rows || `<div class="empty">Nothing planned this day.</div>`}
+    </div>`;
+}
+
+function calCardsHTML(iso) {
+  const c = calCache;
+  if (!c) return "";
+  const day = c.slotsByDay[iso] || [];
+  return `
+    <section class="day-col" data-cal-daycol="${iso}">
+      ${day.length
+        ? day.map((s) => slotCard(s, c.clipMap[s.id])).join("")
+        : `<div class="empty">Nothing planned.</div>`}
+    </section>`;
+}
+
+// A detail row tap lands on that slot's full card in the day's cards
+// below, staying on the Calendar tab — the landing the old summary
+// entries used.
+function wireCalRows() {
+  document.querySelectorAll("#cal-detail [data-cal-entry]").forEach((row) =>
+    row.addEventListener("click", () => scrollToCardWhenReady(`card-slot-${row.dataset.calEntry}`)));
 }
 
 async function renderCalendar() {
   view().innerHTML = `<h2 class="section-title">Calendar</h2>
-    <div class="muted" style="margin-bottom:8px">The summary view up top shows each day at a glance. Tap any line in it to jump to that post's full card below, right here on Calendar. Below the summary is the whole week in full cards, the same design as Deck: swipe sideways through all seven days. Past weeks are in the same dropdown.</div>
-    <div id="cal-strip"></div>
-    <h2 class="section-title">Full week</h2>
-    <div id="cal-days" class="swipe"></div>`;
+    <div class="muted" style="margin-bottom:8px">The scoreboard: what actually posted, day by day. The number on a day is its TikTok views, 👑 marks the day's recorded winner, and each dot is one of the day's TikTok posts — filled when it posted, hollow red when it was missed. A day that posted all three glows gold. Tap a day for its full list and cards.</div>
+    <div id="cal-board"><div class="empty">Loading the month...</div></div>
+    <div id="cal-detail"></div>
+    <h2 class="section-title">The day's cards</h2>
+    <div id="cal-cards"></div>`;
 
-  // Week options: Sunday-anchored weeks from the earliest week that
-  // has slots through the latest week that has slots (the current
-  // week always included), so every stored week is reachable.
-  const [{ data: firstRows }, { data: lastRows }] = await Promise.all([
-    supa.from("slots").select("slot_date").order("slot_date", { ascending: true }).limit(1),
-    supa.from("slots").select("slot_date").order("slot_date", { ascending: false }).limit(1),
-  ]);
   const today = todayISO();
-  const firstWeek = firstRows && firstRows.length ? weekStartISO(firstRows[0].slot_date) : weekStartISO(today);
-  let lastWeek = weekStartISO(today);
-  if (lastRows && lastRows.length) {
-    const lw = weekStartISO(lastRows[0].slot_date);
-    if (lw > lastWeek) lastWeek = lw;
+  calendarMonth = calMonthStartISO(calendarMonth || today);
+  const grid = calMonthGrid(calendarMonth);
+  if (!calendarDay || !grid.includes(calendarDay)) {
+    calendarDay = grid.includes(today) ? today : calendarMonth;
   }
-  const weekStarts = [];
-  for (let w = firstWeek; w <= lastWeek; w = addDaysToISO(w, 7)) weekStarts.push(w);
-  if (!calendarWeekStart || !weekStarts.includes(calendarWeekStart)) {
-    calendarWeekStart = weekStartISO(today);
+  const gridStart = grid[0], gridEnd = grid[grid.length - 1];
+
+  const [{ data: gridSlots }, { data: nums }, { data: postedClips }, { data: postedSlots }] = await Promise.all([
+    supa.from("slots").select("*, songs(title)")
+      .gte("slot_date", gridStart).lte("slot_date", gridEnd)
+      .order("scheduled_at", { ascending: true }),
+    supa.from("live_numbers").select("platform, metric, value"),
+    supa.from("clips").select("songs(title), slots(slot_date)")
+      .eq("status", "posted").order("id", { ascending: false }),
+    supa.from("slots").select("slot_date, songs(title)")
+      .eq("status", "posted").order("slot_date", { ascending: false }),
+  ]);
+  const clipMap = await clipsBySlot(gridSlots || []);
+  const slotsByDay = {};
+  for (const s of gridSlots || []) (slotsByDay[s.slot_date] = slotsByDay[s.slot_date] || []).push(s);
+
+  // Day totals: the stored Day rows win. A day with no Day row falls
+  // back to summing its stored TikTok Post rows, mapped to their day
+  // by the posted clips/slots exactly as Analytics does — a day with
+  // neither shows no number rather than an invented one.
+  const dayViewsByPlatform = calDayViews(nums);
+  const dayViews = {};
+  for (const iso of Object.keys(dayViewsByPlatform)) {
+    if (dayViewsByPlatform[iso]["TikTok"] !== undefined) dayViews[iso] = dayViewsByPlatform[iso]["TikTok"];
   }
-  const week = [0, 1, 2, 3, 4, 5, 6].map((n) => addDaysToISO(calendarWeekStart, n));
-  if (!calendarDay || !week.includes(calendarDay)) {
-    calendarDay = week.includes(today) ? today : week[0];
+  const daySources = [
+    ...(postedClips || []).map((x) => ({ title: x.songs?.title, day: x.slots?.slot_date })),
+    ...(postedSlots || []).map((x) => ({ title: x.songs?.title, day: x.slot_date })),
+  ].filter((x) => x.title && x.day)
+    .sort((a, b) => String(b.day).localeCompare(String(a.day)));
+  const dayByTitle = {}, dayByBase = {};
+  for (const { title: t, day } of daySources) {
+    if (!dayByTitle[calNormTitle(t)]) dayByTitle[calNormTitle(t)] = day;
+    const base = calNormTitle(t).split("(")[0].trim();
+    if (!dayByBase[base]) dayByBase[base] = day;
+  }
+  const dayForTitle = (t) => dayByTitle[calNormTitle(t)] || dayByBase[calNormTitle(t).split("(")[0].trim()] || null;
+  for (const n of nums || []) {
+    if (n.metric !== "Views") continue;
+    const p = anaParsePostKey(n.platform);
+    if (!p || p.platform !== "TikTok") continue;
+    const base = dayForTitle(p.title);
+    if (!base) continue;
+    if (dayViewsByPlatform[base] && dayViewsByPlatform[base]["TikTok"] !== undefined) continue; // Day row wins
+    dayViews[base] = (dayViews[base] || 0) + (Number(n.value) || 0);
   }
 
-  const { data: weekSlots } = await supa
-    .from("slots")
-    .select("*, songs(title)")
-    .in("slot_date", week)
-    .order("scheduled_at", { ascending: true });
-  const weekMap = await clipsBySlot(weekSlots || []);
-  const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const weekLabel = (start) => `${fmt(start)} - ${fmt(addDaysToISO(start, 7))}`;
+  const winners = calWinnersByDay(nums);
+  calCache = { slotsByDay, clipMap, dayViews, winners, today };
 
-  $("#cal-strip").innerHTML = `
-    <div class="cal-week-head">
-      <label for="cal-week-select">Week</label>
-      <select id="cal-week-select">
-        ${weekStarts.map((w) => `<option value="${w}"${w === calendarWeekStart ? " selected" : ""}>${esc(weekLabel(w))}</option>`).join("")}
-      </select>
-    </div>
-    <div class="cal-strip" id="cal-strip-scroll">
-      ${week.map((iso) => {
-        const day = (weekSlots || []).filter((s) => s.slot_date === iso);
-        const c = dayCounts(day);
-        const d = new Date(iso + "T12:00:00");
-        return `
-        <section class="cal-day-col${iso === calendarDay ? " cal-day-sel" : ""}">
-          <button type="button" class="cal-day-head" data-cal-day="${iso}">
-            <span class="cal-day-name">${esc(d.toLocaleDateString(undefined, { weekday: "short" }))} ${d.getDate()}</span>
-            <span class="cal-day-counts">${c.posts} Posts · ${c.stories} Stories</span>
-          </button>
-          <div class="cal-entries">
-            ${day.length
-              ? day.map((s) => calEntry(s, weekMap[s.id])).join("")
-              : `<div class="cal-entry cal-entry-empty">Nothing planned</div>`}
-          </div>
-        </section>`;
-      }).join("")}
-    </div>`;
-
-  // The full week below the summary (David, Dec 6, 2026): all seven
-  // days of the selected week as full Tasks-design cards in a
-  // sideways swipe, one day column per day. A day whose clips are
-  // all posted gets the Done mark in its head, like Tasks, but its
-  // cards stay: Calendar is the archive past weeks are reused from.
-  const todayISOValue = todayISO();
-  const tomorrowISOValue = addDaysToISO(todayISOValue, 1);
-  const labelIndex = (iso) => (iso === todayISOValue ? 0 : iso === tomorrowISOValue ? 1 : -1);
-  $("#cal-days").innerHTML = week.map((iso) => {
-    const day = (weekSlots || []).filter((s) => s.slot_date === iso);
-    const dayClips = day.map((s) => weekMap[s.id]).filter(Boolean);
-    const done = dayClips.length > 0 && dayClips.every((c) => c.status === "posted");
+  const cellFor = (iso) => {
+    const daySlots = slotsByDay[iso] || [];
+    const tt = daySlots.filter(isTikTokPostSlot);
+    const sum = calDaySummary(tt.map((s) => ({
+      posted: slotPosted(s, clipMap[s.id]),
+      due: slotDue(s, today),
+    })));
+    const dots = tt.map((s) => {
+      const cls = slotPosted(s, clipMap[s.id]) ? "cal-dot"
+        : slotDue(s, today) ? "cal-dot cal-dot-missed" : "cal-dot cal-dot-open";
+      return `<span class="${cls}"></span>`;
+    }).join("");
+    const classes = ["cal-cell", `cal-lvl-${sum.level}`,
+      iso.slice(0, 7) !== calendarMonth.slice(0, 7) ? "cal-cell-out" : "",
+      iso === today ? "cal-cell-today" : "",
+      iso === calendarDay ? "cal-cell-sel" : ""].filter(Boolean).join(" ");
     return `
-      <section class="day-col" data-cal-daycol="${iso}">
-        <h3 class="day-head">${esc(dayLabel(iso, labelIndex(iso)))}${done ? ` <span class="done-mark">&#10003; Done</span>` : ""}</h3>
-        ${day.length
-          ? day.map((s) => slotCard(s, weekMap[s.id])).join("")
-          : `<div class="empty">Nothing planned.</div>`}
-      </section>`;
-  }).join("");
+    <button type="button" class="${classes}" data-cal-cell="${iso}">
+      <span class="cal-cell-top"><span class="cal-cell-num">${new Date(iso + "T12:00:00").getDate()}</span>${winners[iso] ? `<span class="cal-cell-crown">👑</span>` : ""}</span>
+      ${dayViews[iso] !== undefined ? `<span class="cal-cell-views">${Number(dayViews[iso]).toLocaleString()} views</span>` : `<span class="cal-cell-views"></span>`}
+      ${dots ? `<span class="cal-cell-dots">${dots}</span>` : ""}
+    </button>`;
+  };
 
-  // Start both swipes on the selected day's column (the week does
-  // not have to fit on one screen; David swipes to see the rest).
-  const stripEl = $("#cal-strip-scroll");
-  const selCol = stripEl && stripEl.querySelector(".cal-day-sel");
-  if (stripEl && selCol) stripEl.scrollLeft = Math.max(0, selCol.offsetLeft - 6);
-  const daysEl = $("#cal-days");
-  const selDayCol = daysEl && daysEl.querySelector(`[data-cal-daycol="${calendarDay}"]`);
-  if (daysEl && selDayCol) daysEl.scrollLeft = Math.max(0, selDayCol.offsetLeft - 6);
+  $("#cal-board").innerHTML = `
+    <div class="cal-month-head">
+      <button type="button" class="ghost small cal-nav-btn" data-cal-nav="-1" aria-label="Previous month">‹</button>
+      <span class="cal-month-name">${esc(calMonthLabel(calendarMonth))}</span>
+      <button type="button" class="ghost small cal-nav-btn" data-cal-nav="1" aria-label="Next month">›</button>
+    </div>
+    <div class="cal-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+    <div class="cal-grid" id="cal-grid">${grid.map(cellFor).join("")}</div>
+    <div class="muted cal-legend">● posted · ○ missed · 👑 the day's winner. Gold glow = all three posted.</div>`;
+  $("#cal-detail").innerHTML = calDetailHTML(calendarDay);
+  $("#cal-cards").innerHTML = calCardsHTML(calendarDay);
+  wireCalRows();
 
-  const sel = $("#cal-week-select");
-  if (sel) sel.addEventListener("change", () => {
-    calendarWeekStart = sel.value;
-    calendarDay = null;
-    try {
-      sessionStorage.setItem("ccc-calendar-week", calendarWeekStart);
-      sessionStorage.removeItem("ccc-calendar-day");
-    } catch (e) {}
-    forceTopOnce = true;
-    lastCardTap = null;
-    renderTab(currentTab);
-  });
-  // Selecting a day (summary head tap, or a summary entry tap) does
-  // NOT re-render: the full week below already holds every day, so
-  // selection just moves the highlight and the swipes in place.
+  // Selecting a day does NOT re-render: the grid's data is already
+  // here, so selection moves the highlight and rebuilds the detail
+  // and the day's cards in place.
   const selectDay = (iso) => {
     calendarDay = iso;
-    try { sessionStorage.setItem("ccc-calendar-day", calendarDay); } catch (e) {}
-    document.querySelectorAll(".cal-day-col").forEach((col) => {
-      const head = col.querySelector("[data-cal-day]");
-      col.classList.toggle("cal-day-sel", !!head && head.dataset.calDay === iso);
-    });
+    try {
+      sessionStorage.setItem("ccc-calendar-month", calendarMonth);
+      sessionStorage.setItem("ccc-calendar-day", calendarDay);
+    } catch (e) {}
+    document.querySelectorAll("[data-cal-cell]").forEach((b) =>
+      b.classList.toggle("cal-cell-sel", b.dataset.calCell === iso));
+    const det = $("#cal-detail");
+    if (det) det.innerHTML = calDetailHTML(iso);
+    const cards = $("#cal-cards");
+    if (cards) cards.innerHTML = calCardsHTML(iso);
+    wireCalRows();
+    if (det) det.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  document.querySelectorAll(".cal-day-head[data-cal-day]").forEach((b) =>
+  document.querySelectorAll("[data-cal-cell]").forEach((b) =>
+    b.addEventListener("click", () => selectDay(b.dataset.calCell)));
+  document.querySelectorAll("[data-cal-nav]").forEach((b) =>
     b.addEventListener("click", () => {
-      selectDay(b.dataset.calDay);
-      const col = document.querySelector(`[data-cal-daycol="${b.dataset.calDay}"]`);
-      if (col) col.scrollIntoView({ behavior: "smooth", block: "start" });
-    }));
-  // A summary entry tap (David, Dec 6, 2026): jump to that slot's
-  // full card in the week below and stay on the Calendar tab, never
-  // bounce over to Tasks. landOnCard repeats the scroll while the
-  // cards above settle, the same landing the Home alerts use.
-  document.querySelectorAll("[data-cal-entry]").forEach((en) =>
-    en.addEventListener("click", () => {
-      selectDay(en.dataset.calDay);
-      scrollToCardWhenReady(`card-slot-${en.dataset.calEntry}`);
+      calendarMonth = calShiftMonthISO(calendarMonth, Number(b.dataset.calNav) || 0);
+      if (!calMonthGrid(calendarMonth).includes(calendarDay)) {
+        calendarDay = calendarMonth === calMonthStartISO(todayISO()) ? todayISO() : calendarMonth;
+      }
+      try {
+        sessionStorage.setItem("ccc-calendar-month", calendarMonth);
+        sessionStorage.setItem("ccc-calendar-day", calendarDay);
+      } catch (e) {}
+      forceTopOnce = true;
+      lastCardTap = null;
+      renderTab(currentTab);
     }));
 }
 

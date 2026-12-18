@@ -883,97 +883,96 @@ div.quote { cursor: default; }
 .plan-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .plan-main .muted { font-size: 0.78rem; }
 
-/* Calendar week strip (David, Dec 5, 2026, his sketch, clarified
-   the same evening): the week dropdown on top, then a sideways
-   swipe of wide day columns. The week does not have to fit on one
-   screen. Each column lists every planned slot for that day as a
-   compact dashed entry (kind + platforms + stage pill, then time,
-   title, style), and the tapped day's full rows sit below. */
-.cal-week-head {
+/* Calendar scoreboard (David, Dec 17, 2026): the month grid. Each
+   day cell carries the date, the day's TikTok views, a crown when
+   the analytics runs recorded a winner for the day, and one dot per
+   TikTok post (filled = posted, hollow red = missed, hollow plain =
+   still to come). Streak coloring: a full day (all three posted)
+   glows gold, a partial day is gold-tinted, a missed day is
+   red-shaded, so the month's rhythm reads at a glance. The day
+   detail rows below the grid reuse the glance row's time column. */
+.cal-month-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  font-weight: 700;
-}
-.cal-week-head select {
-  flex: 1;
-  min-width: 0;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 700;
-}
-.cal-strip {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  padding: 2px 2px 10px;
-  margin-bottom: 6px;
-  scrollbar-width: none;
-}
-.cal-strip::-webkit-scrollbar { display: none; }
-.cal-day-col {
-  flex: 0 0 84%;
-  max-width: 340px;
-  scroll-snap-align: start;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-  padding: 8px;
-  min-width: 0;
-}
-.cal-day-sel {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
-}
-.cal-day-head {
-  display: flex;
-  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 2px 4px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  text-align: left;
+  gap: 10px;
+  margin-bottom: 8px;
 }
-.cal-day-name { font-weight: 800; font-size: 0.95rem; white-space: nowrap; }
-.cal-day-counts { font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
-.cal-entries { display: flex; flex-direction: column; gap: 6px; }
-.cal-entry {
+.cal-month-name { font-weight: 800; font-size: 1.05rem; }
+.cal-nav-btn { min-width: 44px; font-size: 1.1rem; line-height: 1; }
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.cal-weekdays span {
+  text-align: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.cal-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 7px 9px;
-  border: 1px dashed var(--border);
+  gap: 1px;
+  min-height: 62px;
+  padding: 5px 5px 6px;
+  border: 1px solid var(--border);
   border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   min-width: 0;
 }
-.cal-entry-top {
+.cal-cell-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px; }
+.cal-cell-num { font-weight: 800; font-size: 0.85rem; }
+.cal-cell-crown { font-size: 0.7rem; line-height: 1.1; }
+.cal-cell-views { font-size: 0.64rem; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; }
+.cal-cell-dots { display: flex; gap: 3px; margin-top: auto; padding-top: 3px; }
+.cal-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f9e44; flex: 0 0 auto; }
+.cal-dot-missed { background: transparent; border: 1.5px solid #d64541; }
+.cal-dot-open { background: transparent; border: 1.5px solid var(--border-strong); }
+.cal-lvl-full {
+  background: linear-gradient(180deg, rgba(233, 161, 59, 0.38), rgba(233, 161, 59, 0.16));
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 12px rgba(233, 161, 59, 0.35);
+}
+.cal-lvl-partial { background: rgba(233, 161, 59, 0.13); }
+.cal-lvl-missed { background: rgba(214, 69, 65, 0.15); border-color: rgba(214, 69, 65, 0.45); }
+html[data-theme="light"] .cal-lvl-full {
+  background: linear-gradient(180deg, rgba(179, 84, 30, 0.24), rgba(179, 84, 30, 0.10));
+  box-shadow: 0 0 0 1px var(--gold);
+}
+html[data-theme="light"] .cal-lvl-partial { background: rgba(179, 84, 30, 0.10); }
+html[data-theme="light"] .cal-lvl-missed { background: rgba(214, 69, 65, 0.08); }
+.cal-cell-out { opacity: 0.45; }
+.cal-cell-today { border-color: var(--accent); }
+.cal-cell-today .cal-cell-num { color: var(--accent); }
+.cal-cell-sel { box-shadow: 0 0 0 2px var(--accent); }
+.cal-legend { font-size: 0.75rem; margin-top: 8px; }
+.cal-drow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.85rem;
-  min-width: 0;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
 }
-.cal-entry-top strong { min-width: 0; overflow-wrap: anywhere; }
-.cal-entry-sub { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
-.cal-entry-empty { color: var(--muted); font-size: 0.8rem; cursor: default; }
-/* Tablet: two day columns side by side in the swipe, same as the
-   other day swipes; the phone keeps one wide column plus a peek. */
-@media (min-width: 760px) {
-  .cal-day-col { flex-basis: calc(50% - 5px); max-width: none; }
-}
+.cal-drow:last-child { border-bottom: none; }
+.cal-drow-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cal-drow-name { font-weight: 600; overflow-wrap: anywhere; }
+.cal-drow-kind { font-size: 0.75rem; color: var(--muted); }
+.cal-drow-status { color: var(--muted); white-space: nowrap; font-size: 0.85rem; }
 .cal-row {
   display: flex;
   align-items: center;

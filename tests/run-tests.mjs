@@ -140,33 +140,80 @@ test("alert landing repeats while media settles", "Dec 5: the Home alert for the
   includes(app, "[250, 600, 1200, 2000]", "the landing no longer repeats while media settles");
 });
 
-test("calendar week view lists every planned slot inside each day column", "Dec 5 evening: David clarified his sketch — each day in the week view shows each planned slot with its info (kind + platforms + stage, then time + title + style), in wide day columns he swipes through; the week does not have to fit on one screen", () => {
-  includes(app, 'class="cal-strip" id="cal-strip-scroll"', "week strip container missing");
-  includes(app, "dayCounts(day)", "day columns no longer count posts and stories");
-  includes(app, "${c.posts} Posts · ${c.stories} Stories", "day column head no longer reads 'N Posts · N Stories'");
-  includes(app, "function calEntry(s, clip)", "per-slot entry renderer missing");
-  includes(app, "cal-entry-top", "slot entries lost the kind/platform/stage line");
-  includes(app, "day.map((s) => calEntry(s, weekMap[s.id]))", "day columns no longer list every planned slot");
+test("calendar is a month scoreboard grid, not a second Deck", "Dec 17, 2026 (David): he never used the Calendar tab because it duplicated the Deck (the same full cards across a 7-day week view). It is now the record book: a real month grid with prev/next month arrows, a detail panel below the grid, and the selected day's full cards under that — the week dropdown, the week strip, and the seven-day card swipe are gone", () => {
+  includes(app, 'id="cal-grid"', "month grid container missing");
+  includes(app, 'data-cal-cell="${iso}"', "day cells no longer carry their day");
+  includes(app, "calMonthGrid(calendarMonth)", "the grid is not built from the month grid helper");
+  includes(app, 'data-cal-nav="-1"', "previous-month arrow missing");
+  includes(app, 'data-cal-nav="1"', "next-month arrow missing");
+  includes(app, "calShiftMonthISO(calendarMonth", "month arrows do not shift the month");
+  includes(app, 'id="cal-detail"', "day detail panel missing below the grid");
+  includes(app, 'id="cal-cards"', "selected day's cards container missing");
+  excludes(app, 'id="cal-week-select"', "the week dropdown came back");
+  excludes(app, 'class="cal-strip"', "the week strip came back");
+  excludes(app, 'id="cal-days"', "the seven-day card swipe came back");
+  excludes(app, "function calEntry(", "the old per-slot week entry renderer came back");
+  excludes(app, "calendarWeekStart", "the week-selection state came back");
+});
+
+test("calendar scoreboard pure logic: month grid, day views, winners, day levels", "Dec 17, 2026: the scoreboard's numbers must come only from what the analytics runs actually stored — Day rows for daily totals, Winner rows for recorded winners (never an invented winner), and slot/clip truth for posted vs missed — so the pure helpers are exercised directly", () => {
+  const m = app.match(/\/\/ CAL-PURE-BEGIN([\s\S]*?)\/\/ CAL-PURE-END/);
+  assert(m, "could not extract the CAL-PURE block");
+  const cal = new Function(`${m[1]}; return { calMonthGrid, calShiftMonthISO, calMonthStartISO, calDayViews, calWinnersByDay, calDaySummary };`)();
+  // December 2026: the 1st is a Tuesday, so the grid runs from
+  // Sunday Nov 29 through Saturday Jan 2 — 35 cells.
+  const dec = cal.calMonthGrid("2026-12-01");
+  assert(dec.length === 35 && dec[0] === "2026-11-29" && dec[dec.length - 1] === "2027-01-02", `December 2026 grid wrong: ${dec.length} cells, ${dec[0]}..${dec[dec.length - 1]}`);
+  assert(dec.includes("2026-12-25"), "the grid lost Christmas Day");
+  // February 2026 starts on a Sunday and ends on a Saturday: the
+  // grid is exactly the month, 28 cells, no shoulder days.
+  const feb = cal.calMonthGrid("2026-02-01");
+  assert(feb.length === 28 && feb[0] === "2026-02-01" && feb[27] === "2026-02-28", `February 2026 grid wrong: ${feb.length} cells`);
+  assert(cal.calShiftMonthISO("2026-12-01", 1) === "2027-01-01", "month shift forward across the year broke");
+  assert(cal.calShiftMonthISO("2026-12-01", -1) === "2026-11-01", "month shift backward broke");
+  assert(cal.calMonthStartISO("2026-12-17") === "2026-12-01", "month start normalization broke");
+  const views = cal.calDayViews([
+    { platform: "Day · 2026-12-16 · TikTok", metric: "Views", value: 173 },
+    { platform: "Day · 2026-12-16 · TikTok", metric: "Likes", value: 9 },
+    { platform: "Post · TikTok · In Key", metric: "Views", value: 75 },
+  ]);
+  assert(views["2026-12-16"] && views["2026-12-16"]["TikTok"] === 173, "Day row TikTok total not read");
+  assert(Object.keys(views).length === 1, "non-Day rows or non-Views metrics leaked into the day totals");
+  const winners = cal.calWinnersByDay([
+    { platform: "Winner · 2026-12-16 · TikTok · In Key", metric: "Views", value: 75 },
+    { platform: "Winner · 2026-12-16 · TikTok · In Key", metric: "Saves", value: 0 },
+    { platform: "Day · 2026-12-16 · TikTok", metric: "Views", value: 173 },
+  ]);
+  assert(winners["2026-12-16"] && winners["2026-12-16"].title === "In Key" && winners["2026-12-16"].metrics.Views === 75, "recorded winner not read with its metrics");
+  assert(winners["2026-12-15"] === undefined, "a winner was invented for a day with no Winner row");
+  const P = { posted: true, due: true }, M = { posted: false, due: true }, U = { posted: false, due: false };
+  assert(cal.calDaySummary([P, P, P]).level === "full", "three posted slots must read full");
+  assert(cal.calDaySummary([P, M, U]).level === "partial", "some posted must read partial");
+  assert(cal.calDaySummary([M, M, M]).level === "missed", "a past day with nothing posted must read missed");
+  assert(cal.calDaySummary([U, U, U]).level === "upcoming", "a future day must read upcoming");
+  assert(cal.calDaySummary([]).level === "none", "a day with no TikTok slots must read none");
+});
+
+test("calendar streak coloring: full days glow gold in both themes", "Dec 17, 2026 (David's pick: the scoreboard with option 2's coloring): a day that posted all three TikTok slots lights up, a partial day tints, a missed day shades red — in the CCC dark theme and the System light theme alike", () => {
+  includes(app, "cal-lvl-${sum.level}", "grid cells do not carry their day level");
+  includes(app, "cal-cell-crown", "winner crown missing from the day cells");
+  includes(app, "cal-dot-missed", "missed-post dot missing from the day cells");
   const css = read("styles.css");
-  includes(css, ".cal-strip {\n  display: flex;", "week strip is no longer a sideways swipe");
-  includes(css, "overflow-x: auto", "week strip no longer scrolls sideways");
-  includes(css, ".cal-day-col", "wide day column style missing");
+  includes(css, ".cal-lvl-full {", "full-day glow style missing");
+  includes(css, ".cal-lvl-partial", "partial-day tint missing");
+  includes(css, ".cal-lvl-missed", "missed-day shade missing");
+  includes(css, 'html[data-theme="light"] .cal-lvl-full', "full-day glow has no light-theme treatment");
+  includes(css, ".cal-grid {", "month grid layout missing");
 });
 
-test("calendar full week below the summary uses Tasks cards in a seven-day swipe", "Dec 6: David named the top strip the summary view and asked for the single-line rows under it to go: the full seven days of the selected week now render as full Tasks-design cards (slotCard) in the same sideways swipe, since Tasks only carries two days", () => {
-  includes(app, 'id="cal-days" class="swipe"', "full-week swipe container missing below the summary");
-  includes(app, "week.map((iso) => {", "full week no longer renders all seven days");
-  includes(app, "day.map((s) => slotCard(s, weekMap[s.id]))", "full week no longer uses the Tasks card design");
-  includes(app, 'data-cal-daycol="${iso}"', "full-week day columns lost their day marker");
-  excludes(app, 'id="cal-detail"', "the old single-line selected-day detail came back");
-  excludes(app, "Clips for the Week", "the old single-line Clips for the Week list came back");
-  excludes(app, "function calRow(", "the compact single-line calendar row renderer came back");
-});
-
-test("tapping a summary entry lands on that slot's full card, staying on Calendar", "Dec 6: every line in the summary view (Post TikTok 7:30 AM, Story Instagram, and the rest) must take David to the right post's full card on the Calendar tab, not bounce him to Tasks", () => {
-  includes(app, 'data-cal-entry="${s.id}"', "summary entries no longer carry their slot id");
-  includes(app, "scrollToCardWhenReady(`card-slot-${en.dataset.calEntry}`)", "summary entry tap no longer lands on the slot's card");
-  includes(app, 'id="card-slot-${s.id}"', "full cards lost the slot-card anchor the summary taps and deep links land on");
+test("calendar day tap opens the detail; a detail row lands on the day's full card", "Dec 17, 2026: tapping a day shows that day's slots in time order with their status and the winner badged, and the day's full cards render below (card access is not lost with the week view); tapping a detail row lands on the slot's full card, staying on Calendar, the way the old summary entries did", () => {
+  includes(app, "function calDetailHTML(iso)", "day detail renderer missing");
+  includes(app, "function calCardsHTML(iso)", "day cards renderer missing");
+  includes(app, 'data-cal-entry="${s.id}"', "detail rows no longer carry their slot id");
+  includes(app, "scrollToCardWhenReady(`card-slot-${row.dataset.calEntry}`)", "detail row tap no longer lands on the slot's card");
+  includes(app, "day.map((s) => slotCard(s, c.clipMap[s.id]))", "the day's cards no longer use the Tasks card design");
+  includes(app, "Winner 👑", "the winner badge is missing from the day detail");
+  includes(app, 'class="cal-cell-crown">👑', "the crown is missing from winner day cells");
 });
 
 test("platforms helper covers TikTok post, story, and 8 PM cross-post", "Dec 5: stories go to Instagram/Facebook and the 8 PM winner cross-post to Instagram/Facebook/YouTube; a story row mislabeled TikTok in old data must still read Instagram/Facebook", () => {
@@ -175,15 +222,6 @@ test("platforms helper covers TikTok post, story, and 8 PM cross-post", "Dec 5: 
   includes(app, 'raw.split("/")', "multi-platform slot values are not split into named platforms");
   includes(app, 'function isCrossPost(s) { return slotPlatforms(s).includes("YouTube"); }', "cross-post detection (YouTube in the destinations) missing");
   includes(app, "Winner cross-post", "song-less cross-post slots have no readable title");
-});
-
-test("week dropdown reaches every stored week, no cutoff", "Dec 5: the week header is a working dropdown and a permanent history — weeks run from the earliest stored week forward with no 'last N weeks' cap, and past weeks render from the stored slots/clips", () => {
-  includes(app, 'id="cal-week-select"', "week dropdown missing");
-  includes(app, 'order("slot_date", { ascending: true }).limit(1)', "week list no longer starts at the earliest stored week");
-  includes(app, "for (let w = firstWeek; w <= lastWeek; w = addDaysToISO(w, 7))", "week list generation changed; it must step every week with no cap");
-  includes(app, "weekStartISO(today)", "current week is not the default week");
-  includes(app, "clip._signedUrl", "past-week detail rows no longer play the stored clip file");
-  excludes(app, 'id="cal-history"', "the old History section came back; the dropdown replaces it");
 });
 
 test("analytics platform filter chips filter the whole view", "Dec 5 Phase 2: David wants to filter Analytics by platform (All / TikTok / Instagram / Facebook / YouTube) and have everything below follow the filter", () => {
