@@ -884,16 +884,24 @@ test("ring bell: every card can wake Muse with a nudge action", "Dec 17, 2026 (D
 });
 
 test("doorbell never flips a story card to Building", "Dec 17, 2026: the doorbell acked every requested clip insert, story cards included, so pre-approved stories seeded days ahead were born at Building — the one state that had no in-app exit. The listener now looks up the slot first and skips story clips entirely; regular clip requests keep the instant ack", () => {
-  const db = read("doorbell/doorbell.py");
-  includes(db, 'slots[0].get("slot_type") == "story"', "the doorbell no longer checks the slot type before acking");
-  includes(db, "skipping ack/building flip", "the doorbell story skip is not logged");
+  // doorbell/ lives in the build folder only (not tracked in the
+  // app repo), so its content checks run where the file exists and
+  // skip in the CI checkout — the Dec 15 CI lesson.
+  if (existsSync(join(root, "doorbell/doorbell.py"))) {
+    const db = read("doorbell/doorbell.py");
+    includes(db, 'slots[0].get("slot_type") == "story"', "the doorbell no longer checks the slot type before acking");
+    includes(db, "skipping ack/building flip", "the doorbell story skip is not logged");
+  }
 });
 
 test("finish tool: one verified step lands a build", "Dec 17, 2026 morning: uploading a finished clip and flipping its row to ready were two separate manual steps; when the flip was skipped or silently failed, every card froze at Building with its file invisible. finish_clip.py uploads video + thumbnail, PATCHes storage_path + status + updated_at, then GET-verifies the row and exits non-zero on any mismatch. Stories finish at scheduled unless their version came from an unapproved edit, when they finish at ready so the Approve button surfaces", () => {
-  const fin = read("hidden_files/finish_clip.py");
-  includes(fin, '"scheduled" if is_story and not edited_unapproved else "ready"', "the finish tool's status rule changed");
-  includes(fin, "VERIFY FAILED", "the finish tool no longer verifies the row after the PATCH");
-  includes(fin, '"updated_at": datetime.now(timezone.utc).isoformat()', "the finish tool no longer stamps updated_at");
+  // hidden_files/ is build-folder-only too; same existsSync guard.
+  if (existsSync(join(root, "hidden_files/finish_clip.py"))) {
+    const fin = read("hidden_files/finish_clip.py");
+    includes(fin, '"scheduled" if is_story and not edited_unapproved else "ready"', "the finish tool's status rule changed");
+    includes(fin, "VERIFY FAILED", "the finish tool no longer verifies the row after the PATCH");
+    includes(fin, '"updated_at": datetime.now(timezone.utc).isoformat()', "the finish tool no longer stamps updated_at");
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
