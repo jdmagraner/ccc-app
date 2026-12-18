@@ -753,6 +753,47 @@ document.addEventListener("click", (e) => {
   renderTab("chat");
 });
 
+// Every card also gets a bell button (David, Dec 17, 2026): when a
+// card looks stuck or wrong, either brother can ring Muse awake
+// on that exact card instead of hunting for a chat. The tap
+// records a 'nudge' action; the doorbell listener and the watcher
+// relay it to the main chat, and Muse inspects the card, moves it
+// to the stage its real state calls for, and leaves a note on the
+// card saying what was done. A repeat ring within ten minutes of
+// the last one is not recorded again — one wake-up per card at a
+// time is enough — but the button still shows "Sent" so the
+// tapper knows the ring is on its way.
+function bellButton(cardType, cardId, label) {
+  return `<button class="ghost small bell-btn" data-bell="${cardType}|${cardId}|${esc(label)}" aria-label="Ring Muse about this card" title="Stuck? Ring Muse about this card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button>`;
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-bell]");
+  if (!b || b.dataset.bellSent) return;
+  const [card_type, card_id, label] = b.dataset.bell.split("|");
+  const original = b.innerHTML;
+  b.dataset.bellSent = "1";
+  b.textContent = "Sent";
+  setTimeout(() => { b.innerHTML = original; delete b.dataset.bellSent; }, 2000);
+  try {
+    const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: recent } = await supa
+      .from("actions")
+      .select("id")
+      .eq("verb", "nudge")
+      .eq("card_type", card_type)
+      .eq("card_id", card_id)
+      .gte("created_at", since)
+      .limit(1);
+    if (recent && recent.length) return; // already rung; one wake-up is enough
+    const profs = await allProfiles();
+    const me = (profs || []).find((p) => p && p.id === session.user.id);
+    const who = me && me.display_name ? me.display_name : "A brother";
+    await logAction("nudge", card_type, card_id,
+      `${who} rang the bell on this card (${label || card_type}). Please wake it up and move it to the right stage.`);
+  } catch (err) { /* the Sent feedback already showed; a failed ring never breaks the card */ }
+});
+
 // A quoted original inside a reply scrolls to that message and flashes it.
 document.addEventListener("click", (e) => {
   const q = e.target.closest("[data-quotejump]");
@@ -807,17 +848,39 @@ function actorNameFor(actorId, joinedName, profiles) {
 // Scheduled on a scheduled/posted clip. A concept that still blocks
 // the clip, a pending edit (the card is back at Building), or a
 // locked slot (missed / cancelled / posted) offers nothing. The
-// Scheduled tap exists only on an approved non-story clip, and it
-// records the Buffer / Muse route — there is no TikTok Studio
-// option anywhere (Matthew has no Studio access; removed Dec 15).
+// Scheduled tap on a non-story clip records the Buffer / Muse
+// route — there is no TikTok Studio option anywhere (Matthew has
+// no Studio access; removed Dec 15). Story cards got their own
+// path in the Dec 17, 2026 fix: an unedited story at ready is
+// pre-approved, so Scheduled is its next tap; an EDITED story at
+// ready offers Approve instead (David's Dec 15 rule), so a rebuilt
+// story is never treated as scheduled before a brother approves
+// the new version. Before that fix a story at ready offered
+// nothing at all and displayed as Building — a dead end.
 function stageTapFor(status, opts) {
   const o = opts || {};
   const taps = { approve: false, scheduled: false, posted: false };
   if (o.locked || o.conceptBlocked) return taps;
-  if (status === "ready" && !o.pendingEdit) taps.approve = true;
+  if (status === "ready" && !o.pendingEdit) {
+    if (o.isStory && !o.storyEdited) taps.scheduled = true;
+    else taps.approve = true;
+  }
   if (!o.isStory && status === "approved") taps.scheduled = true;
   if (o.allManual && (status === "approved" || status === "scheduled")) taps.posted = true;
   return taps;
+}
+
+// Whether a story clip's current version came from an edit and has
+// not been approved since (David's Dec 15, 2026 rule, shipped in
+// the Dec 17, 2026 fix): the card loaders stamp _lastChangeAt with
+// the newest edit / concept_edit action time and _lastApproveAt
+// with the newest approve action time. Only a clip sitting at Clip
+// review (ready) can be waiting on this approval; any later status
+// has already moved past it.
+function storyNeedsApprove(c) {
+  if (!c || c.status !== "ready") return false;
+  if (!c._lastChangeAt) return false;
+  return !c._lastApproveAt || c._lastChangeAt > c._lastApproveAt;
 }
 
 // Whether a clip's current version may show on its card at all
@@ -947,7 +1010,12 @@ function stageIndex(clip, slot) {
   if (slot && slot.slot_type === "story") {
     if (!clip) return 0;
     if (clip.status === "posted") return 2;
-    if (clip.status === "scheduled" || clip.status === "approved") return 1;
+    // A story whose finished file has landed reads Scheduled
+    // (Dec 17, 2026 fix): stories are pre-approved, so ready IS
+    // the Scheduled stage. Before this, ready fell through to 0
+    // and a finished story card displayed "Building" — the stage
+    // with no exit — even though its file was sitting on the card.
+    if (clip.status === "scheduled" || clip.status === "approved" || clip.status === "ready") return 1;
     return 0;
   }
   // Planned slot, no clip yet: the starting stage IS Concept review
@@ -1003,12 +1071,26 @@ function statusBar(clip, slot) {
     isStory,
     allManual,
     pendingEdit: !!pendingEdit(clip),
+    storyEdited: isStory && storyNeedsApprove(clip),
     conceptBlocked: conceptBlocksClip(clip, slot),
     locked: !!slot && ["missed", "cancelled", "posted"].includes(slot.status),
   }) : { approve: false, scheduled: false, posted: false };
   return `<div class="status-bar">${stages.map((label, i) => {
     if (i === stages.length - 1 && clip && taps.posted) {
       return `<button class="stage stage-ahead stage-tap" data-mark-posted="${clip.id}" title="Tap once you have posted this yourself">Posted</button>`;
+    }
+    // Story cards (Dec 17, 2026 fix): the three-stage bar has no
+    // Approved stage, so a story's next-step tap rides the
+    // Scheduled stage (index 1). An EDITED story at ready shows an
+    // Approve button there (David's Dec 15 rule: the rebuilt
+    // version gets approved before it counts as Scheduled); an
+    // unedited story at ready shows the Scheduled tap itself.
+    // Either way the card always offers its real next step.
+    if (isStory && i === 1 && clip && taps.approve) {
+      return `<button class="stage stage-ahead stage-tap" data-approve-stage="${clip.id}" title="Tap to approve this edited story">Approve</button>`;
+    }
+    if (isStory && i === 1 && clip && taps.scheduled) {
+      return `<button class="stage stage-ahead stage-tap" data-mark-scheduled="${clip.id}" title="Tap once this story is scheduled">Scheduled</button>`;
     }
     // Scheduled tap (David, Dec 3, 2026; route corrected Dec 15,
     // 2026): the Scheduled stage on an approved clip is a button. He
@@ -1175,7 +1257,7 @@ async function clipsBySlot(slots) {
       .select("*, profiles(display_name)")
       .eq("card_type", "clip")
       .in("card_id", clipIds)
-      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
+      .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit", "approve"])
       .order("created_at", { ascending: false });
     const profs = await allProfiles();
     for (const a of acts || []) {
@@ -1183,6 +1265,7 @@ async function clipsBySlot(slots) {
       if (!c) continue;
       if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+      if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) c._lastApproveAt = a.created_at;
       if (a.verb === "edit" || a.verb === "concept_edit") {
         (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
         if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
@@ -1484,7 +1567,7 @@ function slotCard(s, clip) {
     <div class="card" id="card-slot-${s.id}"${clip ? ` data-card-anchor="card-clip-${clip.id}"` : ""}>
       <div class="row between">
         <h3>${esc(s.time_label || "")} — ${esc(name)}</h3>
-        ${talkButton("slot", s.id, name)}
+        ${talkButton("slot", s.id, name)}${bellButton(clip ? "clip" : "slot", clip ? clip.id : s.id, name)}
       </div>
       <div class="muted">${esc(slotKindLabel(s))} · ${esc(platformsLabel(s))}${manualBadge(s, clip)}${clip ? "" : ` · ${s.slot_type !== "story" && (s.status === "planned" || s.status === "requested") ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}`}</div>
       ${statusBar(clip || null, s)}
@@ -2279,12 +2362,13 @@ async function clipCard(c) {
     .select("*, profiles(display_name)")
     .eq("card_type", "clip")
     .eq("card_id", c.id)
-    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit"])
+    .in("verb", ["concept", "concept_approve", "concept_decline", "concept_edit", "edit", "approve"])
     .order("created_at", { ascending: false });
   const profs = await allProfiles();
   for (const a of acts || []) {
     if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+    if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) c._lastApproveAt = a.created_at;
     if (a.verb === "edit" || a.verb === "concept_edit") {
       (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
       if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
@@ -2317,7 +2401,7 @@ async function clipCard(c) {
   return `
     <div class="card" id="card-clip-${c.id}">
       <div class="row between">
-        <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}
+        <h3>${esc(c.title)}</h3>${talkButton("clip", c.id, c.title)}${bellButton("clip", c.id, c.title)}
       </div>
       <div class="muted">${esc(c.songs?.title || "")}${slotRow ? manualBadge(slotRow, c) : ""}</div>
       ${statusBar(c, slotRow)}
@@ -2982,6 +3066,26 @@ document.addEventListener("click", async (e) => {
     if (st === "approved" && !isDuplicateStageTap("scheduled", st)) {
       await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
       await logAction("scheduled", "clip", id, "Marked scheduled by tap in the app.");
+    } else if (st === "ready" && !isDuplicateStageTap("scheduled", st)) {
+      // Story path (Dec 17, 2026 fix): an unedited story at ready
+      // is pre-approved, so its Scheduled tap moves it straight to
+      // scheduled. Only story clips may take this path — a regular
+      // clip at ready still needs its Approve tap first, and an
+      // edited story at ready is offered Approve, not this tap.
+      const c = clipsCache[id];
+      let storySlot = false;
+      if (c && c.slot_id) {
+        const s = slotsCache[c.slot_id];
+        if (s) storySlot = s.slot_type === "story";
+        else {
+          const { data: srow } = await supa.from("slots").select("slot_type").eq("id", c.slot_id).maybeSingle();
+          storySlot = !!srow && srow.slot_type === "story";
+        }
+      }
+      if (storySlot) {
+        await supa.from("clips").update({ status: "scheduled" }).eq("id", id);
+        await logAction("scheduled", "clip", id, "Story marked scheduled by tap in the app.");
+      }
     }
     await refreshCardForClip(id);
   }

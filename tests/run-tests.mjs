@@ -853,5 +853,48 @@ test("fix package 2: presence banner and join pop-up", "Dec 15, 2026 (David): a 
   includes(read("styles.css"), ".presence-banner {", "the banner lost its styling");
 });
 
+test("story cards: a finished story reads Scheduled and always offers its next step", "Dec 16-17, 2026: story cards were born at Building (the doorbell acked them on insert) and had NO exit — stageIndex mapped a story at ready to Building (0) and the three-stage bar rendered no tap for it, so the Dec 16 verse story and the Dec 17 Family Moment sat stuck until Muse patched them from outside the app. The Dec 15 edited-story Approve rule was logged in pending-changes.md but never shipped. Now: story ready reads Scheduled, an unedited story at ready offers the Scheduled tap, an edited story at ready offers Approve instead, and a scheduled story offers Posted", () => {
+  const m = app.match(/\/\/ FIX15-PURE-BEGIN([\s\S]*?)\/\/ FIX15-PURE-END/);
+  assert(m, "could not extract the FIX15 pure block");
+  const f = new Function(`${m[1]}; return { stageTapFor, storyNeedsApprove };`)();
+  const none = { approve: false, scheduled: false, posted: false };
+  assert(JSON.stringify(f.stageTapFor("ready", { isStory: true })) === JSON.stringify({ approve: false, scheduled: true, posted: false }), "an unedited story at ready must offer the Scheduled tap");
+  assert(JSON.stringify(f.stageTapFor("ready", { isStory: true, storyEdited: true })) === JSON.stringify({ approve: true, scheduled: false, posted: false }), "an edited story at ready must offer Approve, not Scheduled");
+  assert(JSON.stringify(f.stageTapFor("ready", { isStory: true, pendingEdit: true })) === JSON.stringify(none), "a rebuilding story offers nothing");
+  assert(JSON.stringify(f.stageTapFor("scheduled", { isStory: true, allManual: true })) === JSON.stringify({ approve: false, scheduled: false, posted: true }), "a scheduled story offers Posted only");
+  assert(f.storyNeedsApprove({ status: "ready", _lastChangeAt: "2026-12-17T10:00:00Z" }) === true, "an edited story with no approve since must need approval");
+  assert(f.storyNeedsApprove({ status: "ready", _lastChangeAt: "2026-12-17T10:00:00Z", _lastApproveAt: "2026-12-17T11:00:00Z" }) === false, "an approve after the edit clears the need");
+  assert(f.storyNeedsApprove({ status: "ready" }) === false, "a story with no edits needs no approval");
+  assert(f.storyNeedsApprove({ status: "scheduled", _lastChangeAt: "2026-12-17T10:00:00Z" }) === false, "only a story at ready can be waiting on approval");
+  assert(f.storyNeedsApprove({ status: "ready", _lastChangeAt: "2026-12-17T10:00:00Z", _lastApproveAt: "2026-12-17T09:00:00Z" }) === true, "an edit after the last approve needs a fresh approval");
+  includes(app, 'if (clip.status === "scheduled" || clip.status === "approved" || clip.status === "ready") return 1;', "stageIndex no longer maps a finished story to the Scheduled stage");
+  includes(app, 'title="Tap to approve this edited story"', "the edited-story Approve button is not rendered on the story bar");
+  includes(app, "storyEdited: isStory && storyNeedsApprove(clip)", "the status bar no longer passes the edited-story state to stageTapFor");
+  includes(app, '"Story marked scheduled by tap in the app."', "the scheduled handler lost its story ready->scheduled path");
+});
+
+test("ring bell: every card can wake Muse with a nudge action", "Dec 17, 2026 (David): a card that looks stuck should be wakeable from the card itself. The bell next to the talk bubble records a 'nudge' action; the doorbell listener and the watcher relay it to the main chat, which wakes the card and notes what it did. A repeat ring inside ten minutes is not recorded twice, though the button still shows Sent", () => {
+  includes(app, "function bellButton(cardType, cardId, label)", "the bell button helper is gone");
+  includes(app, 'data-bell="${cardType}|${cardId}|${esc(label)}"', "the bell no longer carries its card reference");
+  includes(app, 'bellButton(clip ? "clip" : "slot", clip ? clip.id : s.id, name)', "slot cards do not render the bell next to the talk bubble");
+  includes(app, 'bellButton("clip", c.id, c.title)', "clip cards do not render the bell next to the talk bubble");
+  includes(app, 'await logAction("nudge", card_type, card_id,', "ringing the bell no longer records a nudge action");
+  includes(app, '.eq("verb", "nudge")', "the ten-minute duplicate-ring guard is gone");
+  includes(read("styles.css"), ".bell-btn svg {", "the bell lost its icon styling");
+});
+
+test("doorbell never flips a story card to Building", "Dec 17, 2026: the doorbell acked every requested clip insert, story cards included, so pre-approved stories seeded days ahead were born at Building — the one state that had no in-app exit. The listener now looks up the slot first and skips story clips entirely; regular clip requests keep the instant ack", () => {
+  const db = read("doorbell/doorbell.py");
+  includes(db, 'slots[0].get("slot_type") == "story"', "the doorbell no longer checks the slot type before acking");
+  includes(db, "skipping ack/building flip", "the doorbell story skip is not logged");
+});
+
+test("finish tool: one verified step lands a build", "Dec 17, 2026 morning: uploading a finished clip and flipping its row to ready were two separate manual steps; when the flip was skipped or silently failed, every card froze at Building with its file invisible. finish_clip.py uploads video + thumbnail, PATCHes storage_path + status + updated_at, then GET-verifies the row and exits non-zero on any mismatch. Stories finish at scheduled unless their version came from an unapproved edit, when they finish at ready so the Approve button surfaces", () => {
+  const fin = read("hidden_files/finish_clip.py");
+  includes(fin, '"scheduled" if is_story and not edited_unapproved else "ready"', "the finish tool's status rule changed");
+  includes(fin, "VERIFY FAILED", "the finish tool no longer verifies the row after the PATCH");
+  includes(fin, '"updated_at": datetime.now(timezone.utc).isoformat()', "the finish tool no longer stamps updated_at");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
