@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-17-clean-logo-icon", title: "The home-screen icon wears the clean logo now", date: "Dec 17, 2026",
+    body: "The app icon on your home screen still showed the old logo. It now uses the clean logo, the same one on the Facebook, Instagram, and YouTube profiles. If your home screen still shows the old one, remove the shortcut and add the app to your home screen again, and the clean logo will be there." },
   { id: "2026-12-17-calendar-scoreboard", title: "Calendar is now the scoreboard", date: "Dec 17, 2026",
     body: "The Calendar tab has a new job. It used to show the same cards as the Deck, stretched across a week, so nobody opened it. Now it is the record book: a real month grid where every day shows its TikTok views, a crown on the day's winning song, and a dot for each of the day's three posts — filled when it posted, hollow red when it was missed. A day that posted all three glows gold, so the month's rhythm reads at a glance. Tap any day and its full list opens underneath, with the day's winner marked and that day's cards below it. Arrows at the top move month to month, past months included. The Deck still carries the next three days of work, exactly as before." },
   { id: "2026-12-17-story-path-and-bell", title: "Story cards can't get stuck anymore, and every card has a bell", date: "Dec 17, 2026",
