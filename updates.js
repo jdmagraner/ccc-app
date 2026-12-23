@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-22-concept-edit-history", title: "Edited concepts now show the edit and who made it", date: "Dec 22, 2026",
+    body: "David edited the Crater concept tonight and the card still showed the old idea, with no sign his edit existed. Fixed, the same way clip edits already work. When a concept is edited, the Concept box now shows the newest version as the Video idea, with a small line under it naming who edited it and when. Underneath sits a Concept edit history note with every previous version, newest first, each with the avatar, name, and time of whoever wrote it, right back to the original concept. Nothing gets overwritten or lost: edit a concept three times and all three earlier versions stay on the card for both brothers to see." },
   { id: "2026-12-22-planning-one-approval", title: "Planning: one brother's approval is enough", date: "Dec 22, 2026",
     body: "Quick rule change in Planning, same as clips: either brother can approve. David or Matthew taps Approve (or Accept suggestion) and the entry is Approved, full stop. The old Needs a brother step is gone. Both checkmarks still show on every entry, so you can always see who approved and who has not looked yet, and the other brother can still add his approval or edit. Editing a song, date, time, or format still resets the other brother's approval, so nobody stays approved on a plan they never saw; the editor keeps theirs, so the entry stays Approved." },
   { id: "2026-12-22-planning", title: "Weekly Plan is now Planning: quarters to days, planned together", date: "Dec 22, 2026",

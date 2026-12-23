@@ -1325,6 +1325,9 @@ async function clipsBySlot(slots) {
       if (!c) continue;
       if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
       if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+      if (a.verb === "concept" || a.verb === "concept_edit") {
+        (c._conceptActions = c._conceptActions || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
+      }
       if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) {
         c._lastApproveAt = a.created_at;
         c._approvedBy = approverLabelFor(a.actor_id, a.profiles?.display_name, profs);
@@ -1333,6 +1336,9 @@ async function clipsBySlot(slots) {
         (c._edits = c._edits || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
         if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
       }
+    }
+    for (const c of Object.values(map)) {
+      c._conceptHistory = conceptVersions(c._conceptActions || []);
     }
   }
   return map;
@@ -1373,6 +1379,62 @@ function pendingEdit(c) {
   if (!e) return null;
   if (c.status === "building" || c.status === "requested") return e;
   return null;
+}
+
+// Concept edit history (David, Dec 22, 2026, Brother Talk after
+// editing the Crater concept: "We need the same note showing the
+// previous edit and who did them like we do with clips"). A concept
+// is a version chain: the original concept action plus every
+// concept_edit, oldest to newest. The newest idea-changing version
+// is the current concept on the card; every older version stays in
+// the history note with who wrote it. A copy-only edit (the save
+// handler's sentinel note when only hook/caption/tags changed) is
+// recorded in the history but never replaces the video idea.
+// CONCEPT-HISTORY-PURE-BEGIN
+const CONCEPT_COPY_ONLY_EDIT = "Copy edited in the app.";
+function conceptVersions(actions) {
+  const rows = (actions || [])
+    .filter((a) => a && (a.verb === "concept" || a.verb === "concept_edit"))
+    .slice()
+    .sort((x, y) => {
+      const a = String(x.created_at || ""), b = String(y.created_at || "");
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  const versions = rows.map((a) => ({
+    verb: a.verb,
+    body: String(a.body || "").trim(),
+    createdAt: a.created_at || "",
+    actorName: a._actorName || "Muse",
+    actorAvatar: a._actorAvatar || null,
+    copyOnly: a.verb === "concept_edit" &&
+      String(a.body || "").trim() === CONCEPT_COPY_ONLY_EDIT,
+  }));
+  const ideaVersions = versions.filter((v) => !v.copyOnly && v.body);
+  const current = ideaVersions.length ? ideaVersions[ideaVersions.length - 1] : null;
+  const previous = versions.filter((v) => v !== current).slice().reverse();
+  return { current, previous, versions,
+    edited: versions.some((v) => v.verb === "concept_edit") };
+}
+// CONCEPT-HISTORY-PURE-END
+
+// The history note inside the Concept box: every previous concept
+// version, newest first, with the same avatar + name + time look as
+// the clip edit-history sheet.
+function conceptHistoryNote(c) {
+  const h = c._conceptHistory;
+  if (!h || !h.previous.length) return "";
+  return `
+      <div class="concept-history">
+        <div class="copy-k">Concept edit history</div>
+        ${h.previous.map((v) => `
+        <div class="concept-history-item">
+          ${avatarHTML(v.actorName, v.actorAvatar, "lg")}
+          <div style="min-width:0">
+            <div><strong>${esc(v.actorName)}</strong> <span class="muted">· ${esc(fmtEditTime(v.createdAt))}${v.verb === "concept" ? " · original concept" : ""}</span></div>
+            <div>${esc(v.body || "(no note)")}</div>
+          </div>
+        </div>`).join("")}
+      </div>`;
 }
 
 function editBubble(c) {
@@ -1514,10 +1576,19 @@ function conceptSection(c, slot) {
   // the card way too long, so cross-posts show the concept only.
   const isXPost = !!slot && !isStory && isCrossPost(slot);
   const parts = !isStory && !isXPost && c.caption ? splitCopy(c.caption) : null;
+  // The current concept is the newest version in the chain (David,
+  // Dec 22, 2026): an edited concept shows the edit as the Video
+  // idea, with who edited it and when, and the previous versions
+  // preserved in the history note below. _conceptIdea stays the
+  // original for the title/style parsers that read it.
+  const currentConcept = c._conceptHistory?.current || null;
+  const ideaText = currentConcept ? currentConcept.body : c._conceptIdea;
   return `
     <div class="copy-box">
       <div class="row between copy-head"><strong>Concept</strong><span class="pill ${isStory ? "pill-approved" : state.pill}">${isStory ? "Pre-approved" : state.label}</span></div>
-      ${c._conceptIdea ? `<div class="copy-line idea-line"><span class="copy-k">Video idea</span> ${esc(c._conceptIdea)}</div>` : ""}
+      ${ideaText ? `<div class="copy-line idea-line"><span class="copy-k">Video idea</span> ${esc(ideaText)}</div>` : ""}
+      ${currentConcept && currentConcept.verb === "concept_edit" ? `<div class="muted concept-edited-by">Edited by ${esc(currentConcept.actorName)} · ${esc(fmtEditTime(currentConcept.createdAt))}</div>` : ""}
+      ${conceptHistoryNote(c)}
       ${isStory && c.caption ? `<div class="copy-line"><span class="copy-k">Story caption</span> ${esc(c.caption)}</div>` : ""}
       ${parts ? `<div class="copy-line"><span class="copy-k">Hook</span> ${esc(parts.hook)}</div>` : ""}
       ${parts && parts.body ? `<div class="copy-line"><span class="copy-k">Caption</span> ${esc(parts.body)}</div>` : ""}
@@ -2426,6 +2497,9 @@ async function clipCard(c) {
   for (const a of acts || []) {
     if (!c._conceptVerb && a.verb.startsWith("concept")) c._conceptVerb = a.verb;
     if (a.verb === "concept" && c._conceptIdea === undefined) c._conceptIdea = a.body || "";
+    if (a.verb === "concept" || a.verb === "concept_edit") {
+      (c._conceptActions = c._conceptActions || []).push({ ...a, _actorName: actorNameFor(a.actor_id, a.profiles?.display_name, profs), _actorAvatar: avatarOf(profs, a.actor_id) });
+    }
     if (a.verb === "approve" && (!c._lastApproveAt || a.created_at > c._lastApproveAt)) {
       c._lastApproveAt = a.created_at;
       c._approvedBy = approverLabelFor(a.actor_id, a.profiles?.display_name, profs);
@@ -2435,6 +2509,7 @@ async function clipCard(c) {
       if (!c._lastChangeAt || a.created_at > c._lastChangeAt) c._lastChangeAt = a.created_at;
     }
   }
+  c._conceptHistory = conceptVersions(c._conceptActions || []);
   let slotRow = null;
   if (c.slot_id) {
     const { data: srow } = await supa

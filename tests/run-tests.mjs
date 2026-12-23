@@ -1074,5 +1074,46 @@ test("planning: merge, approvals, edit reset, archive, comments", "Dec 22, 2026 
     "unpublished Walk Up / Fresh Fire leaked into the plan seed");
 });
 
+test("concept edits show current version plus previous versions with who edited", "Dec 22, 2026 (David, Brother Talk after editing the Crater concept): 'We need the same note showing the previous edit and who did them like we do with clips.' Before this the card kept showing Muse's original scenery idea and David's edit was invisible while the concept awaited approval", () => {
+  const m = app.match(/\/\/ CONCEPT-HISTORY-PURE-BEGIN([\s\S]*?)\/\/ CONCEPT-HISTORY-PURE-END/);
+  assert(m, "could not extract the CONCEPT-HISTORY-PURE block");
+  const conceptVersions = new Function(`${m[1]}; return conceptVersions;`)();
+  // The Crater case, actions arriving newest-first like the loaders fetch them.
+  let h = conceptVersions([
+    { verb: "concept_edit", body: "Post the plain lyrics video. The one we use for fallback.", created_at: "2026-12-23T01:51:03Z", _actorName: "David" },
+    { verb: "concept", body: "Scenery lyric: the lowest place you have ever been.", created_at: "2026-12-21T06:06:17Z", _actorName: "Muse" },
+  ]);
+  assert(h.current.body.startsWith("Post the plain lyrics video") && h.current.actorName === "David",
+    "newest concept edit is not the current concept");
+  assert(h.previous.length === 1 && h.previous[0].verb === "concept" && h.previous[0].actorName === "Muse",
+    "original concept is not preserved as the previous version with its author");
+  // Multiple edits: every older version kept, newest first.
+  h = conceptVersions([
+    { verb: "concept", body: "v1", created_at: "2026-12-20T00:00:00Z", _actorName: "Muse" },
+    { verb: "concept_edit", body: "v2", created_at: "2026-12-21T00:00:00Z", _actorName: "Matthew" },
+    { verb: "concept_edit", body: "v3", created_at: "2026-12-22T00:00:00Z", _actorName: "David" },
+  ]);
+  assert(h.current.body === "v3" && h.previous.map((v) => v.body).join(",") === "v2,v1",
+    "multiple concept edits do not keep every previous version newest-first");
+  assert(h.previous[0].actorName === "Matthew" && h.previous[1].actorName === "Muse",
+    "previous versions lost who edited them");
+  // No edits: current is the original, no history note.
+  h = conceptVersions([{ verb: "concept", body: "only", created_at: "2026-12-20T00:00:00Z", _actorName: "Muse" }]);
+  assert(h.current.body === "only" && h.previous.length === 0 && !h.edited,
+    "unedited concept should have no previous versions");
+  // Copy-only edit is recorded but never replaces the video idea.
+  h = conceptVersions([
+    { verb: "concept", body: "the idea", created_at: "2026-12-20T00:00:00Z", _actorName: "Muse" },
+    { verb: "concept_edit", body: "Copy edited in the app.", created_at: "2026-12-21T00:00:00Z", _actorName: "David" },
+  ]);
+  assert(h.current.body === "the idea", "copy-only edit replaced the video idea");
+  assert(h.previous.length === 1 && h.previous[0].copyOnly && h.previous[0].actorName === "David",
+    "copy-only edit is not recorded in the history with its editor");
+  includes(app, "Concept edit history", "the history note is not rendered on concept cards");
+  includes(app, "Edited by ${esc(currentConcept.actorName)}", "current concept does not name who edited it");
+  includes(app, "c._conceptHistory = conceptVersions(c._conceptActions || [])",
+    "a card loader does not build the concept version chain");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
