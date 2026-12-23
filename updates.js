@@ -6,6 +6,8 @@
  */
 
 const APP_UPDATES = [
+  { id: "2026-12-23-verse-gate-share", title: "The morning verse honors His name, and you can share it", date: "Dec 23, 2026",
+    body: "Three changes to the Verse of the Day screen, from David's screenshot this morning. First, pronouns that refer to God are capitalized now, Him and His and He, the reverent way. Today's verse reads 'as you trust in Him,' and the same rule covers the verse on Home and every verse seeded from here on. Second, there is a Share button next to Amen: tap it and the phone's share sheet opens with the verse and its reference, ready to send to somebody who needs it. If a phone has no share sheet, the verse copies instead and the screen tells you it copied. Sharing never skips the verse; Amen still opens the app. Third, the small line under the buttons is one sentence now: Take a moment with it first." },
   { id: "2026-12-22-concept-edit-history", title: "Edited concepts now show the edit and who made it", date: "Dec 22, 2026",
     body: "David edited the Crater concept tonight and the card still showed the old idea, with no sign his edit existed. Fixed, the same way clip edits already work. When a concept is edited, the Concept box now shows the newest version as the Video idea, with a small line under it naming who edited it and when. Underneath sits a Concept edit history note with every previous version, newest first, each with the avatar, name, and time of whoever wrote it, right back to the original concept. Nothing gets overwritten or lost: edit a concept three times and all three earlier versions stay on the card for both brothers to see." },
   { id: "2026-12-22-planning-one-approval", title: "Planning: one brother's approval is enough", date: "Dec 22, 2026",

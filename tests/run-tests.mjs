@@ -531,7 +531,7 @@ test("home alerts write dates as Mon-Dec 07 @7:30 AM", "Dec 6 (Batch 5): the Hom
 function batch6() {
   const m = app.match(/\/\/ BATCH6-PURE-BEGIN([\s\S]*?)\/\/ BATCH6-PURE-END/);
   assert(m, "could not extract the Batch 6 pure block");
-  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, manualLegs, glanceStatus, appDayISO, postingStreak, verseForDay, FALLBACK_VERSES };`)();
+  return new Function(`${m[1]}; return { collectPostRecords, collectWinner, isManualSlot, manualLegs, glanceStatus, appDayISO, postingStreak, verseForDay, reverenceVerseText, FALLBACK_VERSES };`)();
 }
 
 test("top clips and wall of fame rank from the permanent all-time record", "Dec 7 (Batch 6): Top Clips ranked only the newest 6 stored Post rows; when Home Is Her Name's 103-view TikTok row aged out and was deleted, it fell off the podium. The AllTime rows never age out and both Home and the Wall of Fame now merge them in", () => {
@@ -681,9 +681,35 @@ test("pre-approval checkbox is removed from clip cards", "Dec 7 (later, David's 
   excludes(css, ".preapprove-row", "pre-approval styling came back");
 });
 
-test("verse gate note says tap Amen", "Dec 8 (David): the line at the bottom of the verse gate must match the button it points at — the app opens when you tap Amen, not 'when you mark it read'", () => {
-  includes(app, "The app opens when you tap Amen.", "the verse gate note does not say tap Amen");
+test("verse gate note is one sentence", "Dec 8 (David): the line at the bottom of the verse gate must match the button it points at. Dec 23, 2026 (David, with screenshot): remove the second sentence, leaving only 'Take a moment with it first.'", () => {
+  includes(app, '<div class="verse-gate-note">Take a moment with it first.</div>', "the verse gate note is not the single sentence David asked for");
+  excludes(app, "The app opens when you tap Amen.", "the removed second sentence came back");
   excludes(app, "The app opens when you mark it read.", "the old verse gate wording came back");
+});
+
+test("verse gate capitalizes God's pronouns and can share the verse", "Dec 23, 2026 (David, with screenshot of Romans 15:13): use a version that capitalizes God's pronouns (Him, His, etc.), and add a share option so he can share the verse with other people. Sharing must not dismiss the gate or skip Amen", () => {
+  const b6 = batch6();
+  assert(b6.reverenceVerseText("May the God of hope fill you with all joy and peace as you trust in him, so that you may overflow with hope by the power of the Holy Spirit.") === "May the God of hope fill you with all joy and peace as you trust in Him, so that you may overflow with hope by the power of the Holy Spirit.", "Romans 15:13 must read 'trust in Him'");
+  assert(b6.reverenceVerseText("Today in the town of David a Savior has been born to you; he is the Messiah, the Lord.") === "Today in the town of David a Savior has been born to you; He is the Messiah, the Lord.", "Luke 2:11 must read 'He is the Messiah'");
+  assert(b6.reverenceVerseText("The Word became flesh and made his dwelling among us. We have seen his glory, the glory of the one and only Son, who came from the Father, full of grace and truth.") === "The Word became flesh and made His dwelling among us. We have seen His glory, the glory of the one and only Son, who came from the Father, full of grace and truth.", "John 1:14 must read 'His dwelling' and 'His glory'");
+  assert(b6.reverenceVerseText("The shepherds returned, glorifying and praising God for all the things they had heard and seen, which were just as they had been told.") === "The shepherds returned, glorifying and praising God for all the things they had heard and seen, which were just as they had been told.", "Luke 2:20 pronouns are about the shepherds and must stay lowercase");
+  assert(b6.reverenceVerseText("God blessed Abraham and his descendants.") === "God blessed Abraham and his descendants.", "a possessive about a person must stay lowercase");
+  const scheduled = b6.verseForDay({ "2026-12-23": { ref: "Romans 15:13", text: "as you trust in him" } }, "2026-12-23");
+  assert(scheduled.text === "as you trust in him", "no divine antecedent, no capitalization");
+  for (const v of b6.FALLBACK_VERSES) {
+    assert(!/\b(he|him|his|himself)\b/.test(v.text), `fallback verse ${v.ref} still has a lowercase divine pronoun`);
+  }
+  includes(app, 'id="verse-gate-share"', "the verse gate has no Share button");
+  includes(app, "navigator.share", "sharing does not use the phone share sheet");
+  includes(app, "navigator.clipboard.writeText", "sharing has no clipboard fallback");
+  includes(app, "Verse copied. You can paste it anywhere.", "the copy fallback gives David no feedback");
+  const shareAt = app.indexOf('el.querySelector("#verse-gate-share")');
+  const amenAt = app.indexOf('el.querySelector("#verse-gate-read")');
+  assert(shareAt > -1 && amenAt > shareAt, "the share handler is missing or out of place");
+  assert(!app.slice(shareAt, amenAt).includes("el.remove()"), "sharing must never dismiss the gate");
+  assert(!app.slice(shareAt, amenAt).includes("verse_read"), "sharing must never count as the Amen tap");
+  const css = read("styles.css");
+  includes(css, ".verse-gate-share {", "Share button styling missing");
 });
 
 test("outreach section renders only in Outreach mode on Deck", "Dec 8 (David): the OUTREACH section sat at the bottom of the Clips view; David had it removed from there — outreach shows only when the Outreach button is tapped, while its pending badge stays fed in every mode", () => {

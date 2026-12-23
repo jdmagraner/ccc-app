@@ -1496,13 +1496,26 @@ html[data-theme="light"] .linklike { color: var(--accent); }
 }
 .verse-gate-text { font-size: 1.45rem; line-height: 1.55; font-weight: 600; }
 .verse-gate-ref { color: #e9a13b; font-weight: 700; margin: 16px 0 26px; }
+.verse-gate-actions {
+  display: flex; flex-wrap: wrap; gap: 10px;
+  align-items: center; justify-content: center;
+}
 .verse-gate-btn {
   background: #e9a13b; color: #14213c; border: none;
   font-size: 1.05rem; font-weight: 700;
   padding: 13px 34px; border-radius: 999px; cursor: pointer;
 }
 .verse-gate-btn:disabled { opacity: 0.6; }
+.verse-gate-share {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: transparent; color: #e9a13b;
+  border: 1.5px solid rgba(233, 161, 59, 0.65);
+  font-size: 0.95rem; font-weight: 700;
+  padding: 11px 22px; border-radius: 999px; cursor: pointer;
+}
+.verse-gate-share:active { background: rgba(233, 161, 59, 0.16); }
 .verse-gate-note { color: rgba(245, 240, 232, 0.65); font-size: 0.85rem; margin-top: 14px; }
+.verse-gate-feedback { color: #e9a13b; font-size: 0.85rem; font-weight: 600; margin-top: 8px; min-height: 1.1em; }
 
 /* Music Videos (Dec 10, 2026): project progress bar and the scene
    bible's continuity-lock checklist. Parts stack vertically in song

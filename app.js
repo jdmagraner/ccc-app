@@ -1947,23 +1947,49 @@ function postingStreak(dayMap, todayIso) {
 // the gate never silently skips and never locks anyone out verse-less.
 const FALLBACK_VERSES = [
   { ref: "Psalm 23:1", text: "The LORD is my shepherd, I lack nothing." },
-  { ref: "Isaiah 41:10", text: "So do not fear, for I am with you; do not be dismayed, for I am your God. I will strengthen you and help you; I will uphold you with my righteous right hand." },
-  { ref: "Philippians 4:13", text: "I can do all this through him who gives me strength." },
-  { ref: "Romans 8:28", text: "And we know that in all things God works for the good of those who love him, who have been called according to his purpose." },
+  { ref: "Isaiah 41:10", text: "So do not fear, for I am with you; do not be dismayed, for I am your God. I will strengthen you and help you; I will uphold you with My righteous right hand." },
+  { ref: "Philippians 4:13", text: "I can do all this through Him who gives me strength." },
+  { ref: "Romans 8:28", text: "And we know that in all things God works for the good of those who love Him, who have been called according to His purpose." },
   { ref: "Jeremiah 29:11", text: "For I know the plans I have for you, declares the LORD, plans to prosper you and not to harm you, plans to give you hope and a future." },
-  { ref: "Proverbs 3:5-6", text: "Trust in the LORD with all your heart and lean not on your own understanding; in all your ways submit to him, and he will make your paths straight." },
-  { ref: "Matthew 6:33", text: "But seek first his kingdom and his righteousness, and all these things will be given to you as well." },
-  { ref: "Deuteronomy 31:8", text: "The LORD himself goes before you and will be with you; he will never leave you nor forsake you. Do not be afraid; do not be discouraged." },
+  { ref: "Proverbs 3:5-6", text: "Trust in the LORD with all your heart and lean not on your own understanding; in all your ways submit to Him, and He will make your paths straight." },
+  { ref: "Matthew 6:33", text: "But seek first His kingdom and His righteousness, and all these things will be given to you as well." },
+  { ref: "Deuteronomy 31:8", text: "The LORD Himself goes before you and will be with you; He will never leave you nor forsake you. Do not be afraid; do not be discouraged." },
 ];
+
+// Reverence capitalization (David, Dec 23, 2026): pronouns that
+// refer to God, Jesus, or the Holy Spirit are capitalized (He, Him,
+// His, Himself), the way the NKJV prints them. The words never
+// change, only the capitalization, so the NIV label stays honest.
+// Seeded verses should already arrive capitalized this way; this is
+// the display backstop for any row seeded without it. It only
+// capitalizes once a divine name or title has appeared in the verse
+// (God, LORD, Jesus, Messiah, the Word, and the like), and it
+// leaves possessives that plainly belong to people (his wife,
+// his descendants) alone, so a pronoun about a person stays lowercase.
+const DIVINE_ANTECEDENT = /\b(?:God|LORD|Lord|Jesus|Christ|Messiah|Savior|Saviour|Father|Son|Holy Spirit|Word|Shepherd|Almighty|Creator|Redeemer)\b/;
+const HUMAN_POSSESSIVE = /^(?:descendants|wife|household)\b/i;
+function reverenceVerseText(text) {
+  let divineSeen = false;
+  return String(text || "").split(/([.!?;]\s+)/).map((chunk) => {
+    if (!chunk || /^[.!?;]\s+$/.test(chunk)) return chunk;
+    if (DIVINE_ANTECEDENT.test(chunk)) divineSeen = true;
+    if (!divineSeen) return chunk;
+    return chunk.replace(/\b(he|him|his|himself)\b(\s+\S+)?/gi, (match, pronoun, next) => {
+      if (pronoun.toLowerCase() === "his" && next && HUMAN_POSSESSIVE.test(next.trim())) return match;
+      const cap = pronoun.charAt(0).toUpperCase() + pronoun.slice(1).toLowerCase();
+      return cap + (next || "");
+    });
+  }).join("");
+}
 function verseForDay(schedule, iso) {
   if (schedule && schedule[iso] && schedule[iso].ref && schedule[iso].text) {
-    return { ref: schedule[iso].ref, text: schedule[iso].text, source: "schedule" };
+    return { ref: schedule[iso].ref, text: reverenceVerseText(schedule[iso].text), source: "schedule" };
   }
   const d = new Date(iso + "T12:00:00");
   const start = new Date(d.getFullYear(), 0, 0);
   const dayOfYear = Math.floor((d - start) / 86400000);
   const v = FALLBACK_VERSES[dayOfYear % FALLBACK_VERSES.length];
-  return { ref: v.ref, text: v.text, source: "fallback" };
+  return { ref: v.ref, text: reverenceVerseText(v.text), source: "fallback" };
 }
 // BATCH6-PURE-END
 
@@ -2026,10 +2052,55 @@ function showVerseGate(iso, verse) {
       <div class="verse-gate-kicker">Verse of the Day</div>
       <div class="verse-gate-text">${esc(verse.text)}</div>
       <div class="verse-gate-ref">${esc(verse.ref)} · NIV</div>
-      <button class="verse-gate-btn" id="verse-gate-read" type="button">Amen</button>
-      <div class="verse-gate-note">Take a moment with it first. The app opens when you tap Amen.</div>
+      <div class="verse-gate-actions">
+        <button class="verse-gate-btn" id="verse-gate-read" type="button">Amen</button>
+        <button class="verse-gate-share" id="verse-gate-share" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>
+          Share
+        </button>
+      </div>
+      <div class="verse-gate-note">Take a moment with it first.</div>
+      <div class="verse-gate-feedback" id="verse-gate-feedback" aria-live="polite"></div>
     </div>`;
   document.body.appendChild(el);
+  // Share (David, Dec 23, 2026): send the verse to somebody else
+  // without leaving the gate. The phone's own share sheet when it
+  // has one, a clipboard copy otherwise. Sharing never dismisses
+  // the gate and never counts as the Amen tap.
+  el.querySelector("#verse-gate-share").addEventListener("click", async () => {
+    const feedback = el.querySelector("#verse-gate-feedback");
+    const shareText = `${verse.text}\n\n${verse.ref} · NIV`;
+    const copyVerse = async () => {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        return true;
+      } catch (err) {
+        const ta = document.createElement("textarea");
+        ta.value = shareText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch (err2) { copied = false; }
+        ta.remove();
+        return copied;
+      }
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Verse of the Day", text: shareText });
+        feedback.textContent = "";
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return; // he closed the sheet; nothing to say
+        // Any other share failure falls through to the copy below.
+      }
+    }
+    feedback.textContent = (await copyVerse())
+      ? "Verse copied. You can paste it anywhere."
+      : "Copy did not work on this phone. The verse is still right here to read.";
+  });
   el.querySelector("#verse-gate-read").addEventListener("click", async () => {
     const btn = el.querySelector("#verse-gate-read");
     btn.disabled = true;
