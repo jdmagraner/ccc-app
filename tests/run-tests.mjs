@@ -331,10 +331,10 @@ test("winner cross-post cards show the concept only, no repeated copy lines", "D
   includes(app, "!isStory && !isXPost && c.pinned_comment", "cross-post cards still repeat the pinned comment line under the concept");
 });
 
-test("weekly plan rows name what the thing is, never the bare word Slot", "Dec 6: David read the Weekly Plan and asked why a posted story just said 'Slot'; the row title fell back to 'Slot' whenever a slot had no song attached, and the kind sat buried in the small gray line", () => {
-  includes(app, "<strong>${esc(slotTitle(s, c))}</strong>", "weekly plan rows no longer name the actual post or story");
-  excludes(app, '<strong>${esc(s.songs?.title || "Slot")}</strong>', "the weekly plan row title still falls back to the bare word Slot");
-  includes(app, "esc(slotKindLabel(s))", "weekly plan rows lost the plain Story / Post kind label");
+test("planning deck rows name what the thing is, never the bare word Slot", "Dec 6: David read the Weekly Plan and asked why a posted story just said 'Slot'; the row title fell back to 'Slot' whenever a slot had no song attached, and the kind sat buried in the small gray line", () => {
+  includes(app, "<strong>${esc(slotTitle(s, c))}</strong>", "planning deck rows no longer name the actual post or story");
+  excludes(app, '<strong>${esc(s.songs?.title || "Slot")}</strong>', "the planning deck row title still falls back to the bare word Slot");
+  includes(app, "esc(slotKindLabel(s))", "planning deck rows lost the plain Story / Post kind label");
 });
 
 test("story titles say what the story is, with the verse when known", "Dec 6: David corrected himself mid-call: 'Story' alone still told him nothing; the 8 AM row should read Verse of the Day with the verse itself (Psalm 118:24 today), the 1:30 PM row should say what that story is (community check-in), and the 8:15 PM row should say Pointer to the winner", () => {
@@ -506,7 +506,7 @@ test("wall of fame entries show the actual posted clip", "Dec 6 (Batch 2): David
 test("more rows carry unique icons, wall of fame above app updates, updates last", "Dec 6 (Batch 5): David asked for a unique icon on each More subtab row, Wall of Fame moved above App Updates, and App Updates kept at the very end of the list", () => {
   const order = ["outreach", "analytics", "plan", "archived", "fame", "updates"].map((g) => app.indexOf(`data-goto="${g}"`));
   assert(order.every((i) => i >= 0), "a More row is missing");
-  assert(order.every((v, i) => i === 0 || v > order[i - 1]), "More rows are out of order: Community, Analytics, Weekly Plan, Archived decisions, Wall of Fame, App Updates");
+  assert(order.every((v, i) => i === 0 || v > order[i - 1]), "More rows are out of order: Community, Analytics, Planning, Archived decisions, Wall of Fame, App Updates");
   for (const icon of ["👥", "📊", "🗓️", "🗂️", "🏆", "✨"]) includes(app, `<span class="more-icon">${icon}</span>`, `More icon missing: ${icon}`);
   const css = read("styles.css");
   includes(css, ".more-icon {", "More icon styling missing");
@@ -1023,6 +1023,53 @@ test("finish tool: one verified step lands a build", "Dec 17, 2026 morning: uplo
     includes(fin, "VERIFY FAILED", "the finish tool no longer verifies the row after the PATCH");
     includes(fin, '"updated_at": datetime.now(timezone.utc).isoformat()', "the finish tool no longer stamps updated_at");
   }
+});
+
+test("planning: merge, approvals, edit reset, archive, comments", "Dec 22, 2026 (David): Weekly Plan becomes an interactive Planning section the brothers and Muse edit and approve together, quarters to days. Plan state is event-sourced in actions (card_type plan, plan_* verbs) so watcher and doorbell clip flows never see it; an edit must reset the other brother's approval so nobody stays approved on a plan they never saw", () => {
+  const m = app.match(/\/\/ PLAN-PURE-BEGIN([\s\S]*?)\/\/ PLAN-PURE-END/);
+  assert(m, "could not extract the PLAN-PURE block");
+  const P = new Function(`${m[1]}; return { planMergeEvents, planEntryState, planProgress, planEntriesFor, planCoverage, planVerseHorizon, planQuarterKey, planWeekStartISO };`)();
+  const seed = [{ id: "e1", kind: "song", level: "day", status: "suggestion", title: "Alpha Walk Last", song: "Alpha Walk Last", date: "2027-01-01", time: "7:30 AM", format: "Story" }];
+  const david = "david-id", matthew = "matthew-id";
+  let entries = P.planMergeEvents(seed, []);
+  assert(P.planEntryState(entries[0], [david, matthew]) === "suggestion", "untouched Muse seed is not a suggestion");
+  entries = P.planMergeEvents(seed, [
+    { id: "a1", verb: "plan_approve", card_id: "e1", actor_id: david, body: null, created_at: "2026-12-22T01:00:00Z" },
+  ]);
+  assert(P.planEntryState(entries[0], [david, matthew]) === "needs-brother", "one approval does not read as needing the other brother");
+  entries = P.planMergeEvents(seed, [
+    { id: "a1", verb: "plan_approve", card_id: "e1", actor_id: david, body: null, created_at: "2026-12-22T01:00:00Z" },
+    { id: "a2", verb: "plan_approve", card_id: "e1", actor_id: matthew, body: null, created_at: "2026-12-22T02:00:00Z" },
+    { id: "a3", verb: "plan_upsert", card_id: "e1", actor_id: david, created_at: "2026-12-22T03:00:00Z",
+      body: JSON.stringify({ ...seed[0], date: "2027-01-02", status: "proposed" }) },
+  ]);
+  assert(entries[0].approvals[david] === true && !entries[0].approvals[matthew],
+    "editing the date did not reset the other brother's approval while keeping the editor's");
+  assert(P.planEntryState(entries[0], [david, matthew]) === "needs-brother", "edited entry does not need re-approval");
+  entries = P.planMergeEvents(seed, [
+    { id: "a1", verb: "plan_comment", card_id: "e1", actor_id: matthew, created_at: "2026-12-22T01:00:00Z", body: JSON.stringify({ text: "Love it" }) },
+    { id: "a2", verb: "plan_archive", card_id: "e1", actor_id: david, body: null, created_at: "2026-12-22T02:00:00Z" },
+  ]);
+  assert(entries[0].comments.length === 1 && entries[0].archived, "comment or archive event lost in merge");
+  assert(P.planQuarterKey("2027-02-14") === "2027-Q1" && P.planQuarterKey("2026-12-25") === "2026-Q4", "quarter grouping wrong");
+  assert(P.planWeekStartISO("2027-01-01") === "2026-12-27", "week start (Sunday) wrong for Jan 1 2027");
+  const cov = P.planCoverage(entries, ["Alpha Walk Last", "Yes Men"], "2027-01");
+  assert(cov.covered.length === 0 && cov.missing.length === 2, "archived entry still counts toward coverage");
+  const horizon = P.planVerseHorizon(["2026-12-23", "2026-12-24"], "2026-12-22");
+  assert(horizon.through === "2026-12-24" && horizon.warn, "verse horizon under 7 days does not warn");
+  includes(app, "<strong>Planning</strong>", "More row does not say Planning");
+  includes(app, "Quarters to days: plan it together", "Planning subtitle missing");
+  includes(app, 'data-plan-accept', "accept-suggestion action missing");
+  includes(app, 'talkButton("plan"', "plan entries carry no Brother Talk button");
+  const seedMatch = app.match(/const PLAN_SEED = (\[.*?\]);/);
+  assert(seedMatch, "embedded plan seed missing");
+  const seeded = JSON.parse(seedMatch[1]);
+  assert(seeded.length === 73, `expected 73 seeded plan entries, found ${seeded.length}`);
+  const janSongs = seeded.filter((e) => e.kind === "song");
+  assert(janSongs.length === 35 && new Set(janSongs.map((e) => e.song)).size === 35,
+    "January seed does not cover all 35 unique published songs exactly once");
+  assert(!seeded.some((e) => /fresh fire|walk up/i.test(JSON.stringify(e))),
+    "unpublished Walk Up / Fresh Fire leaked into the plan seed");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

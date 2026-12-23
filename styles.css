@@ -1503,3 +1503,89 @@ html[data-theme="light"] .linklike { color: var(--accent); }
 .bible-check { list-style: none; padding: 0; margin: 8px 0 0; }
 .bible-check li { position: relative; padding: 4px 0 4px 28px; }
 .bible-check li::before { content: "☐"; position: absolute; left: 4px; }
+
+/* Planning (David, Dec 22, 2026): quarters to days, planned together.
+   Summary cards carry color and depth per level; entry cards keep the
+   app card language. Both themes ride the same variables, with tone
+   gradients layered over the themed surface. No wide pill tabs:
+   breadcrumbs and small ghost buttons only. */
+.plan-intro { margin: 0 0 12px; }
+.plan-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 12px; }
+.plan-crumb { appearance: none; border: 0; background: transparent; color: var(--accent);
+  font: inherit; font-size: 0.85rem; font-weight: 700; padding: 4px 2px; cursor: pointer; }
+.plan-crumb.current { color: var(--text); cursor: default; }
+.plan-crumb-sep { color: var(--muted); font-size: 0.8rem; }
+.plan-level-title { margin: 4px 0 12px; font-size: 1.15rem; letter-spacing: -0.01em; }
+.plan-shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.plan-shortcut { appearance: none; text-align: left; border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 12px; cursor: pointer; color: var(--text);
+  background: linear-gradient(145deg, rgba(233,161,59,0.22), rgba(227,50,36,0.10)), var(--surface);
+  box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 3px; font: inherit; }
+.plan-shortcut span { color: var(--muted); font-size: 0.8rem; }
+.plan-summary { appearance: none; position: relative; display: flex; flex-direction: column;
+  gap: 5px; width: 100%; text-align: left; border: 1px solid var(--border);
+  border-radius: 18px; padding: 16px 38px 16px 16px; margin-bottom: 12px; cursor: pointer;
+  color: var(--text); font: inherit; box-shadow: var(--shadow); backdrop-filter: blur(14px); }
+.plan-tone-red { background: linear-gradient(135deg, rgba(227,50,36,0.34), rgba(227,50,36,0.06) 55%), var(--surface); }
+.plan-tone-gold { background: linear-gradient(135deg, rgba(233,161,59,0.36), rgba(233,161,59,0.06) 55%), var(--surface); }
+.plan-tone-violet { background: linear-gradient(135deg, rgba(124,92,246,0.36), rgba(124,92,246,0.06) 55%), var(--surface); }
+.plan-tone-teal { background: linear-gradient(135deg, rgba(20,184,166,0.32), rgba(20,184,166,0.05) 55%), var(--surface); }
+html[data-theme="light"] .plan-tone-red { background: linear-gradient(135deg, rgba(227,50,36,0.16), rgba(227,50,36,0.03) 55%), var(--surface); }
+html[data-theme="light"] .plan-tone-gold { background: linear-gradient(135deg, rgba(233,161,59,0.22), rgba(233,161,59,0.04) 55%), var(--surface); }
+html[data-theme="light"] .plan-tone-violet { background: linear-gradient(135deg, rgba(124,92,246,0.18), rgba(124,92,246,0.03) 55%), var(--surface); }
+html[data-theme="light"] .plan-tone-teal { background: linear-gradient(135deg, rgba(20,184,166,0.16), rgba(20,184,166,0.03) 55%), var(--surface); }
+.plan-summary-title { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; }
+.plan-summary-sub { font-weight: 600; font-size: 0.9rem; }
+.plan-summary-theme, .plan-summary-goal { color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
+.plan-summary-arrow { position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  font-size: 1.5rem; color: var(--muted); }
+.plan-progress { height: 8px; border-radius: 999px; overflow: hidden;
+  background: rgba(127,127,127,0.28); margin-top: 6px; }
+.plan-progress span { display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold), #2e9e4f); transition: width 0.4s ease; }
+.plan-progress-label { font-size: 0.78rem; color: var(--muted); }
+.plan-entry { border-left: 4px solid var(--gold); }
+.plan-kind-song { border-left-color: var(--accent); }
+.plan-kind-decision { border-left-color: #7c5cf6; }
+.plan-kind-verse { border-left-color: var(--gold); }
+.plan-kind-theme { border-left-color: #14b8a6; }
+.plan-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; color: var(--muted);
+  font-size: 0.82rem; margin-bottom: 8px; }
+.plan-hook { display: inline-block; padding: 1px 8px; border-radius: 999px;
+  background: rgba(124,92,246,0.22); color: var(--text); font-size: 0.74rem; font-weight: 700; }
+.plan-state-row { margin-bottom: 8px; }
+.plan-pill-approved { background: #1c6b34; }
+.plan-pill-needs-brother { background: #b97a0e; }
+.plan-pill-suggestion { background: #6d4fc2; }
+.plan-pill-proposed { background: #2f6fd0; }
+.plan-pill-archived { background: var(--surface-muted); color: var(--muted); }
+.plan-checks { display: inline-flex; gap: 10px; }
+.plan-check { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem;
+  font-weight: 600; color: var(--muted); opacity: 0.55; }
+.plan-check svg { width: 14px; height: 14px; }
+.plan-check.on { color: #2e9e4f; opacity: 1; }
+.plan-why { font-size: 0.9rem; line-height: 1.5; margin: 6px 0; }
+.plan-notes { font-size: 0.85rem; margin: 6px 0; }
+.plan-byline { font-size: 0.78rem; margin: 8px 0; }
+.plan-actions { margin-top: 10px; }
+.plan-decline { color: var(--muted); }
+.plan-comments { margin: 10px 0 2px; display: flex; flex-direction: column; gap: 6px; }
+.plan-comment { background: var(--surface-muted); border-radius: 12px; padding: 8px 11px;
+  font-size: 0.88rem; line-height: 1.45; }
+.plan-comment-form { margin-top: 10px; }
+.plan-form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.plan-form label { display: flex; flex-direction: column; gap: 4px;
+  font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.plan-form input, .plan-form textarea, .plan-form select { width: 100%; padding: 10px;
+  font-size: 1rem; font-weight: 400; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--input-bg); color: var(--text); }
+.plan-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plan-filter-row { margin-bottom: 12px; }
+.plan-filter-on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.plan-verse-card { border-left: 4px solid var(--gold); }
+.plan-warn { border-left-color: var(--accent); }
+.plan-coverage { text-align: left; }
+.plan-coverage-num { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; }
+.plan-coverage-num span { color: var(--muted); font-size: 1.3rem; }
+.plan-deck-row { cursor: pointer; }
+.plan-experiments .row { gap: 6px; }

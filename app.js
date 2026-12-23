@@ -3922,7 +3922,7 @@ async function renderChat() {
   // Resolve each message's card reference into a real label (what the card
   // actually is) so the chip in the thread says what it points at.
   const refLabels = {};
-  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates", outreach: "outreach", comment: "outreach" };
+  const refTabs = { slot: "calendar", clip: "clips", decision: "decisions", update: "updates", outreach: "outreach", comment: "outreach", plan: "plan" };
   const idsByType = {};
   (msgs || []).forEach((m) => {
     if (m.card_type && m.card_id) {
@@ -3944,6 +3944,19 @@ async function renderChat() {
   if (idsByType.decision) {
     const { data } = await supa.from("decisions").select("id, title").in("id", [...idsByType.decision]);
     (data || []).forEach((d) => { refLabels[d.id] = d.title; });
+  }
+  if (idsByType.plan) {
+    const { data } = await supa.from("actions").select("card_id, body, created_at")
+      .eq("card_type", "plan").eq("verb", "plan_upsert")
+      .in("card_id", [...idsByType.plan]).order("created_at", { ascending: false });
+    for (const a of data || []) {
+      if (refLabels[a.card_id]) continue;
+      try {
+        const b = JSON.parse(a.body || "{}");
+        if (b && (b.title || b.song)) refLabels[a.card_id] = `Plan: ${b.title || b.song}`;
+      } catch (err) { /* label stays generic */ }
+    }
+    idsByType.plan.forEach((id) => { if (!refLabels[id]) refLabels[id] = "Plan entry"; });
   }
   if (idsByType.update) {
     // App Updates are a static list in this file, not a table.
@@ -4512,49 +4525,753 @@ async function wireNotificationsToggle() {
 // ---------------------------------------------------------------------------
 // More: profile, theme, catalog count, settings, links out
 // ---------------------------------------------------------------------------
-// Weekly Plan (reached from More): the week ahead rendered from the
-// slots themselves, day by day. It is for looking, not approving; David
-// asked to stop reviewing weekly plans, so Muse keeps the plan in the
-// background and approvals happen on the daily cards in Clips.
-async function renderPlan() {
-  view().innerHTML = `<h2 class="section-title">Weekly Plan</h2>
-    <div class="empty">Loading the week...</div>`;
-  const days = Array.from({ length: 7 }, (_, i) => addDaysISO(i));
-  const { data: slots } = await supa
-    .from("slots")
-    .select("*, songs(title, album)")
-    .in("slot_date", days)
-    .order("scheduled_at", { ascending: true });
-  const clipMap = await clipsBySlot(slots || []);
-  const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  view().innerHTML = `
-    <h2 class="section-title">Weekly Plan</h2>
-    <p class="muted" style="margin-bottom:12px">${fmt(days[0])} to ${fmt(days[6])}. What is coming, day by day. Approvals happen on the daily cards in Deck.</p>
-    ${days.map((iso, i) => {
-      const day = (slots || []).filter((s) => s.slot_date === iso);
-      return `
-      <section class="plan-day ${i === 0 ? "plan-today" : ""}">
-        <h3 class="day-head">${esc(dayLabel(iso, i))}</h3>
-        ${day.length ? day.map((s) => {
-          const c = clipMap[s.id];
-          const cs = c ? conceptState(c) : null;
-          // Weekly Plan rows name what the thing actually is (David,
-          // Dec 6, 2026): the song title when there is one, "Story"
-          // for a story, "Winner cross-post" for the 8 PM post. The
-          // bare word "Slot" told him nothing about what posted.
-          return `
-          <div class="plan-row">
-            <span class="plan-time">${esc(s.time_label || "")}</span>
-            <span class="plan-main">
-              <strong>${esc(slotTitle(s, c))}</strong>
-              <span class="muted">${s.songs?.album ? `${esc(s.songs.album)} · ` : ""}${esc(platformsLabel(s))} · ${esc(slotKindLabel(s))}</span>
-            </span>
-            ${cs && cs.actionable && s.slot_type !== "story" ? `<span class="pill pill-ready">Concept review</span>` : statusPill(s.status)}
-          </div>`;
-        }).join("") : `<div class="empty">Nothing planned yet.</div>`}
-      </section>`;
-    }).join("")}`;
+// ---------------------------------------------------------------------------
+// Planning (David, Dec 22, 2026): the Weekly Plan grew up. One shared
+// planning space for David, Matthew, and Muse, organized Quarter ->
+// Month -> Week -> Day, replacing the read-only week list. Entries are
+// event-sourced in the actions table (card_type "plan", verbs plan_*),
+// so no new table and no SQL: Muse's Q1 suggestions are seeded rows,
+// either brother can approve, edit, accept, decline, duplicate, add,
+// and comment, and the latest event per entry wins. Planning never
+// posts, schedules, or seeds Deck cards by itself; an approved plan
+// entry still becomes a real card through the normal concept-first
+// flow when its week is seeded. The seed below is embedded as a
+// fallback so the section renders even if the read fails; server
+// state always merges over it.
+// ---------------------------------------------------------------------------
+// PLAN-PURE-BEGIN
+// Self-contained planning logic (no app globals), lifted out by
+// tests/run-tests.mjs and exercised directly, the CAL-PURE pattern.
+function planPad2(n) { return String(n).padStart(2, "0"); }
+function planShiftISO(iso, n) {
+  const d = new Date(String(iso) + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${planPad2(d.getMonth() + 1)}-${planPad2(d.getDate())}`;
 }
+function planQuarterKey(iso) {
+  const s = String(iso || "");
+  const m = Number(s.slice(5, 7));
+  if (!s || !m) return "";
+  return `${s.slice(0, 4)}-Q${Math.floor((m - 1) / 3) + 1}`;
+}
+function planMonthKey(iso) { return String(iso || "").slice(0, 7); }
+function planWeekStartISO(iso) {
+  const d = new Date(String(iso) + "T12:00:00");
+  return planShiftISO(iso, -d.getDay());
+}
+function planNormTitle(s) {
+  return String(s || "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+}
+const PLAN_EDIT_RESET_FIELDS = ["song", "title", "date", "time", "format"];
+// Fold seed entries + plan_* action rows into current entries.
+// Latest plan_upsert per card_id wins. Approvals are per-actor latest
+// approve/unapprove. An upsert that changes song/title/date/time/
+// format resets the OTHER brothers' approvals (the editor keeps
+// theirs): nobody stays approved on a plan they never saw. Archive
+// hides; unarchive restores. Comments accumulate in order.
+function planMergeEvents(seedEntries, events) {
+  const byId = {};
+  const order = [];
+  const ensure = (id) => {
+    if (!byId[id]) {
+      byId[id] = { id, kind: "idea", level: "day", status: "proposed", title: "",
+        song: "", album: "", date: "", time: "", format: "", why: "", hook: "",
+        notes: "", theme: "", goal: "", approvals: {}, comments: [],
+        archived: false, suggestedBy: null, lastEditor: null, lastEditAt: null };
+      order.push(id);
+    }
+    return byId[id];
+  };
+  for (const s of seedEntries || []) {
+    const e = ensure(s.id);
+    Object.assign(e, s);
+    e.approvals = {}; e.comments = []; e.archived = false;
+    e.suggestedBy = s.suggestedBy || "Muse";
+    e.lastEditor = e.suggestedBy;
+  }
+  const rows = [...(events || [])].sort((a, b) =>
+    String(a.created_at || "").localeCompare(String(b.created_at || "")) ||
+    String(a.id || "").localeCompare(String(b.id || "")));
+  for (const row of rows) {
+    if (!row || !row.card_id || !String(row.verb || "").startsWith("plan_")) continue;
+    const e = ensure(row.card_id);
+    let body = {};
+    try { body = JSON.parse(row.body || "{}") || {}; } catch (err) { body = {}; }
+    if (row.verb === "plan_upsert") {
+      const changed = PLAN_EDIT_RESET_FIELDS.some((f) =>
+        body[f] !== undefined && String(body[f] || "") !== String(e[f] || ""));
+      const hadApprovals = Object.keys(e.approvals).length > 0;
+      for (const k of ["kind", "level", "status", "title", "song", "album", "date",
+        "time", "format", "why", "hook", "notes", "theme", "goal"]) {
+        if (body[k] !== undefined) e[k] = body[k];
+      }
+      if (body.suggestedBy) e.suggestedBy = body.suggestedBy;
+      if (!e.suggestedBy) e.suggestedBy = row.actor_id || null;
+      if (changed && hadApprovals) {
+        const mine = row.actor_id && e.approvals[row.actor_id];
+        e.approvals = mine ? { [row.actor_id]: true } : {};
+      }
+      e.archived = false;
+      e.lastEditor = row.actor_id || e.lastEditor;
+      e.lastEditAt = row.created_at || e.lastEditAt;
+    } else if (row.verb === "plan_approve") {
+      if (row.actor_id) e.approvals[row.actor_id] = true;
+    } else if (row.verb === "plan_unapprove") {
+      if (row.actor_id) delete e.approvals[row.actor_id];
+    } else if (row.verb === "plan_archive") {
+      e.archived = true;
+    } else if (row.verb === "plan_unarchive") {
+      e.archived = false;
+    } else if (row.verb === "plan_comment") {
+      if (body.text) e.comments.push({ actor_id: row.actor_id || null, text: String(body.text), at: row.created_at || "" });
+    }
+  }
+  return order.map((id) => byId[id]);
+}
+// Where an entry stands, in plain words. Both brothers approved is
+// Approved; one approval still needs the other brother; a Muse
+// suggestion nobody touched stays a suggestion.
+function planEntryState(entry, brotherIds) {
+  if (!entry || entry.archived) return "archived";
+  const ids = brotherIds || [];
+  const approvedBy = ids.filter((id) => entry.approvals && entry.approvals[id]);
+  if (ids.length && approvedBy.length >= ids.length) return "approved";
+  if (approvedBy.length) return "needs-brother";
+  if (entry.status === "suggestion") return "suggestion";
+  return "proposed";
+}
+function planProgress(entries, brotherIds) {
+  const live = (entries || []).filter((e) => e && !e.archived);
+  const out = { total: live.length, approved: 0, needsBrother: 0, suggestions: 0, proposed: 0 };
+  for (const e of live) {
+    const s = planEntryState(e, brotherIds);
+    if (s === "approved") out.approved++;
+    else if (s === "needs-brother") out.needsBrother++;
+    else if (s === "suggestion") out.suggestions++;
+    else out.proposed++;
+  }
+  out.pct = out.total ? Math.round((out.approved / out.total) * 100) : 0;
+  return out;
+}
+function planEntriesFor(entries, filter) {
+  const f = filter || {};
+  return (entries || []).filter((e) => {
+    if (!e || e.archived || !e.date) return false;
+    if (f.quarter && planQuarterKey(e.date) !== f.quarter) return false;
+    if (f.month && planMonthKey(e.date) !== f.month) return false;
+    if (f.weekStart && planWeekStartISO(e.date) !== f.weekStart) return false;
+    if (f.day && e.date !== f.day) return false;
+    if (f.level && e.level !== f.level) return false;
+    if (f.kind && e.kind !== f.kind) return false;
+    return true;
+  }).sort(planEntrySort);
+}
+function planTimeMinutes(t) {
+  const m = String(t || "").match(/(\d{1,2}):(\d{2})\s*([AP]M)/i);
+  if (!m) return 9999;
+  let h = Number(m[1]) % 12;
+  if (/pm/i.test(m[3])) h += 12;
+  return h * 60 + Number(m[2]);
+}
+function planEntrySort(a, b) {
+  return String(a.date).localeCompare(String(b.date)) ||
+    planTimeMinutes(a.time) - planTimeMinutes(b.time) ||
+    String(a.title).localeCompare(String(b.title));
+}
+// Catalog coverage: how many of the 35 unique published songs hold a
+// January slot, and which are still missing (buried-first order is
+// the catalog list's order, supplied by the caller).
+function planCoverage(entries, catalog, monthKey) {
+  const have = new Set();
+  for (const e of entries || []) {
+    if (!e || e.archived || e.kind !== "song" || !e.song) continue;
+    if (monthKey && planMonthKey(e.date) !== monthKey) continue;
+    have.add(planNormTitle(e.song));
+  }
+  const covered = (catalog || []).filter((t) => have.has(planNormTitle(t)));
+  const missing = (catalog || []).filter((t) => !have.has(planNormTitle(t)));
+  return { covered, missing, total: (catalog || []).length,
+    pct: catalog && catalog.length ? Math.round((covered.length / catalog.length) * 100) : 0 };
+}
+// Verse horizon: the furthest seeded verse date from today, and how
+// many days of cover that is. Under 7 days is the warning line from
+// the Q1 plan's rolling 14-day rule.
+function planVerseHorizon(verseDates, todayIso) {
+  const future = [...new Set(verseDates || [])].filter((d) => d >= todayIso).sort();
+  if (!future.length) return { through: null, days: 0, warn: true };
+  const through = future[future.length - 1];
+  const days = Math.round((new Date(through + "T12:00:00") - new Date(todayIso + "T12:00:00")) / 86400000) + 1;
+  return { through, days, warn: days < 7 };
+}
+// PLAN-PURE-END
+
+const PLAN_CATALOG_35 = [
+  "Alpha Walk Last", "The Least Of These", "More for You, Son", "Impartial",
+  "Reshuffle the Deck", "Drip, Drip, Drizzle", "Yes Men", "Fashion Is A Verb",
+  "Puzzle Pieces", "Sunshine and Moonlight", "Bloodline", "Rock Beneath",
+  "Rerouted", "Sure Thing", "Close to Kin", "Home Is Her Name", "Pop's Culture",
+  "Luz Da Casa", "When We Meet In Heaven", "Tabula Rasa", "Private Pain",
+  "In Key", "Run It Straight", "Still Frequency", "Curly Cord Conversations",
+  "Did I Do That?", "Love Letter Signed", "I'm In The Boat Too", "Human Shield",
+  "One Day Outta Seven", "Crater", "When God Was One of Us", "I Remember Why",
+  "First Place", "Closer Than A Brother",
+];
+const PLAN_EXPERIMENTS = [
+  ["E10", "Strongest line first 2 seconds"], ["E9", "Save/share call in caption"],
+  ["E15", "Save/share end card"], ["E12", "Pinned personal question"],
+  ["E13", "Intimate long-watch"], ["E16", "Long-watch structure"],
+  ["E14", "Cross-post ready card, nightly"],
+];
+const PLAN_SEED = [{"id":"cf1e27b6-a319-58b5-bb8d-dc1e8d45df68","kind":"song","level":"day","status":"suggestion","title":"Alpha Walk Last","song":"Alpha Walk Last","album":"ALL IN","date":"2027-01-01","time":"7:30 AM","format":"Story: last-place humility, God-first order","why":"Most buried song in the catalog: 1 view, 3s play (Nov 25–27 reads); never retested","hook":"E10","notes":"","theme":"","goal":""},{"id":"bd9ca0d8-88e2-5dc1-a841-3af8ff5aabfa","kind":"song","level":"day","status":"suggestion","title":"Reshuffle the Deck","song":"Reshuffle the Deck","album":"ALL IN","date":"2027-01-01","time":"12:30 PM","format":"Intimate: anxiety surrendered, God reorders","why":"93 views Nov 22 but 1.45s avg view; reach without retention, needs a hook fix","hook":"E13","notes":"","theme":"","goal":""},{"id":"2eb628a7-5682-5770-9981-89aa6c913cbc","kind":"song","level":"day","status":"suggestion","title":"I'm In The Boat Too","song":"I'm In The Boat Too","album":"A.I.M.","date":"2027-01-01","time":"7:30 PM","format":"Scenery: storm, God in the boat","why":"Proven anchor: 91 views Dec 19, week's strongest; New Year trust theme","hook":"E9","notes":"","theme":"","goal":""},{"id":"54dd14e7-0527-52a5-9840-9068858b8238","kind":"song","level":"day","status":"suggestion","title":"The Least Of These","song":"The Least Of These","album":"The FAMILIAVERSE","date":"2027-01-02","time":"7:30 AM","format":"Story: Christ disguised in the passed-by","why":"1 TikTok view Nov 26 but 29.14s avg view, 33.3% watched full; strongest watch pattern, never retested","hook":"E16","notes":"","theme":"","goal":""},{"id":"7842dd3e-c208-5f06-bd8c-5a6274e006c9","kind":"song","level":"day","status":"suggestion","title":"Yes Men","song":"Yes Men","album":"A.I.M.","date":"2027-01-02","time":"12:30 PM","format":"Waveform lyric","why":"Only one real outing: 48 views, 3.3s avg (Dec 4–5 reads); no second angle since","hook":"E12","notes":"","theme":"","goal":""},{"id":"82450e9d-a3f3-57c2-bdc0-7030382dee0f","kind":"song","level":"day","status":"suggestion","title":"Human Shield","song":"Human Shield","album":"ALL IN","date":"2027-01-02","time":"7:30 PM","format":"Story: testimony as protection","why":"Won Dec 20 on comments (83 views); Dec 21 cross-post traveled on YouTube (27 views, 2 shares)","hook":"E15","notes":"","theme":"","goal":""},{"id":"b4c37e4b-32e4-5b7f-bbe9-d63e8c556868","kind":"song","level":"day","status":"suggestion","title":"More for You, Son","song":"More for You, Son","album":"The FAMILIAVERSE","date":"2027-01-03","time":"7:30 AM","format":"Intimate: father's blessing","why":"1 view Nov 27, then 62 views / 7.48s avg Dec 14; quiet riser, Sunday fit","hook":"E13","notes":"","theme":"","goal":""},{"id":"e9e8d240-af74-5bd2-8305-e1525c5f8e63","kind":"song","level":"day","status":"suggestion","title":"Drip, Drip, Drizzle","song":"Drip, Drip, Drizzle","album":"ALL IN","date":"2027-01-03","time":"12:30 PM","format":"Cover-art lyric, blessing pour","why":"Posted Nov 22 only (47 + 68 views, avg view under 2.4s); never returned","hook":"E10","notes":"","theme":"","goal":""},{"id":"b8b47ad2-cd51-5b41-9137-f8abade585aa","kind":"song","level":"day","status":"suggestion","title":"One Day Outta Seven","song":"One Day Outta Seven","album":"ALL IN","date":"2027-01-03","time":"7:30 PM","format":"Scenery: Sabbath rest","why":"Long-watch proof: 19.73s avg view Dec 19; Sunday evening rest slot","hook":"E16","notes":"","theme":"","goal":""},{"id":"4f0a227a-b4bb-51e7-97b0-30baf413fa06","kind":"song","level":"day","status":"suggestion","title":"Impartial","song":"Impartial","album":"A.I.M.","date":"2027-01-04","time":"7:30 AM","format":"Waveform lyric, same grace at the cross","why":"0 counted views Dec 1 (web post-now group); only song still at zero outside the backlog list. Song only; the Impartial serial stays parked","hook":"E12","notes":"","theme":"","goal":""},{"id":"e9da03c9-f4b7-5084-80cd-dc883f15c8ad","kind":"song","level":"day","status":"suggestion","title":"Fashion Is A Verb","song":"Fashion Is A Verb","album":"The FAMILIAVERSE","date":"2027-01-04","time":"12:30 PM","format":"Cover-art lyric","why":"2 views Nov 25; Dec 23 concept pending, so January is its first planned second look if Dec 23 does not carry it","hook":"E9","notes":"","theme":"","goal":""},{"id":"c144fb5e-51a3-5b7d-a3a2-ef876a683a3b","kind":"song","level":"day","status":"suggestion","title":"Crater","song":"Crater","album":"A.I.M.","date":"2027-01-04","time":"7:30 PM","format":"Scenery lyric","why":"Cross-platform top clip: 270 YouTube views (Dec 22 all-time); weak TikTok Dec 16 (30 views) needs a TikTok-native angle","hook":"E10","notes":"","theme":"","goal":""},{"id":"bfefbd7d-806e-5971-8254-5770170f5023","kind":"song","level":"day","status":"suggestion","title":"Puzzle Pieces","song":"Puzzle Pieces","album":"ALL IN","date":"2027-01-05","time":"7:30 AM","format":"Story: life arranged, not explained","why":"Nov 21 hero 34 views / 4.39s avg; Dec 17 fallback 43 views; never a planned concept-first return","hook":"E15","notes":"","theme":"","goal":""},{"id":"d3d51246-e1f4-559d-b1cd-29d988f16a7f","kind":"song","level":"day","status":"suggestion","title":"Sunshine and Moonlight","song":"Sunshine and Moonlight","album":"The FAMILIAVERSE","date":"2027-01-05","time":"12:30 PM","format":"Scenery lyric","why":"Original Dec 2 at 0 views; repost earned 77 at 24h (E8); one proper concept clip still owed","hook":"E12","notes":"","theme":"","goal":""},{"id":"74bae295-79d0-5e36-ab7f-a055254a8495","kind":"song","level":"day","status":"suggestion","title":"When God Was One of Us","song":"When God Was One of Us","album":"The FAMILIAVERSE","date":"2027-01-05","time":"7:30 PM","format":"Story: God with us, human and near","why":"253 YouTube views (Dec 22 all-time); Dec 18 cross-post never went out, so TikTok carries it fresh","hook":"E9","notes":"","theme":"","goal":""},{"id":"8e6c5e00-f681-53c3-bfbc-1d87969cff64","kind":"song","level":"day","status":"suggestion","title":"Bloodline","song":"Bloodline","album":"A.I.M.","date":"2027-01-06","time":"7:30 AM","format":"Story: family line, faith handed down","why":"Nov 29 original at 0; Dec 17 post 57 views; E8 remainder song, second look settles it","hook":"E10","notes":"","theme":"","goal":""},{"id":"0684829c-afe2-5e55-ae5d-981492a159c2","kind":"song","level":"day","status":"suggestion","title":"Rock Beneath","song":"Rock Beneath","album":"A.I.M.","date":"2027-01-06","time":"12:30 PM","format":"Scenery lyric, solid ground","why":"Nov 30 original at 0; Dec 14 fallback 69 views; E8 remainder, needs a unique clip not a fallback","hook":"E15","notes":"","theme":"","goal":""},{"id":"27fef616-996b-5dcd-bbcf-3048c77f9d9e","kind":"song","level":"day","status":"suggestion","title":"I Remember Why","song":"I Remember Why","album":"A.I.M.","date":"2027-01-06","time":"7:30 PM","format":"Intimate: remembering the why","why":"Instagram top reel: 137 views (Dec 22 all-time); test whether that travels on TikTok","hook":"E13","notes":"","theme":"","goal":""},{"id":"4629fd0a-e076-5e91-acd3-c943597df409","kind":"song","level":"day","status":"suggestion","title":"Rerouted","song":"Rerouted","album":"ALL IN","date":"2027-01-07","time":"7:30 AM","format":"Story: palace from prison, divine reversal","why":"Two Nov originals at/near 0; Dec 5 repost 91 views; E8 remainder, confirm with a concept build","hook":"E12","notes":"","theme":"","goal":""},{"id":"90cfef81-1fc8-5fd1-b1a1-029a84c7f26c","kind":"song","level":"day","status":"suggestion","title":"Sure Thing","song":"Sure Thing","album":"ALL IN","date":"2027-01-07","time":"12:30 PM","format":"Waveform lyric, covenant not chance","why":"Dec 2 original at 0; v02 repost 40 views at ~24h (E8); weakest repost, hook is the question","hook":"E10","notes":"","theme":"","goal":""},{"id":"e8b0dab1-24c9-5080-94e5-9e7ff04869a4","kind":"song","level":"day","status":"suggestion","title":"First Place","song":"First Place","album":"A.I.M.","date":"2027-01-07","time":"7:30 PM","format":"Scenery lyric","why":"Long-watch proof: 18.58s avg view Dec 15, 1 comment; repeat the structure, new section","hook":"E16","notes":"","theme":"","goal":""},{"id":"4a8277b6-1a48-5a53-adbb-6656b2693b4e","kind":"song","level":"day","status":"suggestion","title":"Close to Kin","song":"Close to Kin","album":"The FAMILIAVERSE","date":"2027-01-08","time":"7:30 AM","format":"Story: family table, prayer","why":"Nov 26 original at 0; Dec 5 post 90 views / 1 comment / 4.7s avg; Dec 22 evening slot also runs it, January tests a new angle","hook":"E9","notes":"","theme":"","goal":""},{"id":"ca059eca-e960-5537-95f1-1af56bd29a06","kind":"song","level":"day","status":"suggestion","title":"Home Is Her Name","song":"Home Is Her Name","album":"ALL IN","date":"2027-01-08","time":"12:30 PM","format":"Story: home as a person, foundation first","why":"Nov 27 original at 0; Dec 5 TikTok 106–108 views and 1 save; one of the only saves on record","hook":"E15","notes":"","theme":"","goal":""},{"id":"c8cc70b0-466c-5b6f-b231-ba13ea2b10f7","kind":"song","level":"day","status":"suggestion","title":"Pop's Culture","song":"Pop's Culture","album":"The FAMILIAVERSE","date":"2027-01-08","time":"7:30 PM","format":"Cover-art lyric, stillness over noise","why":"Nov 28 original at 0; Dec 20 fallback surged to 87–88 views; unique clip owed","hook":"E12","notes":"","theme":"","goal":""},{"id":"4a5def73-c61d-51cb-90da-57f9cf1ab875","kind":"song","level":"day","status":"suggestion","title":"Luz Da Casa","song":"Luz Da Casa","album":"The FAMILIAVERSE","date":"2027-01-09","time":"7:30 AM","format":"Scenery lyric, light of the house","why":"Nov 27 original at 0; Dec 19 post 68 views; Instagram surface conflict (grid 120 vs insights 11) still unresolved, TikTok read is clean","hook":"E10","notes":"","theme":"","goal":""},{"id":"76ab840a-34e5-512b-80da-8c5f20a11488","kind":"song","level":"day","status":"suggestion","title":"When We Meet In Heaven","song":"When We Meet In Heaven","album":"A.I.M.","date":"2027-01-09","time":"12:30 PM","format":"Scenery lyric, hope of reunion","why":"Nov 28 original at 0; Dec 20 fallback 58 views / 1 comment; Dec 24 slot also runs it, January is the concept-first test","hook":"E13","notes":"","theme":"","goal":""},{"id":"6aa284df-5d9f-5e51-9a25-fa2e554a4e7c","kind":"song","level":"day","status":"suggestion","title":"Closer Than A Brother","song":"Closer Than A Brother","album":"The FAMILIAVERSE","date":"2027-01-09","time":"7:30 PM","format":"Story: brothers in motion, games and loyalty","why":"83–84 views Dec 18, won that day on comments; Dec 19 cross-post never went out","hook":"E9","notes":"","theme":"","goal":""},{"id":"54e15055-a19e-5bfc-9020-c845c7c0c72f","kind":"song","level":"day","status":"suggestion","title":"Tabula Rasa","song":"Tabula Rasa","album":"The FAMILIAVERSE","date":"2027-01-10","time":"7:30 AM","format":"Story: the page made new","why":"Dec 1 original at 0; Dec 8 repost 101–102 views, best E8 result; Sunday renewal fit","hook":"E15","notes":"","theme":"","goal":""},{"id":"ae952f45-f478-5714-bf10-fac101680d74","kind":"song","level":"day","status":"suggestion","title":"Private Pain","song":"Private Pain","album":"ALL IN","date":"2027-01-10","time":"12:30 PM","format":"Intimate: endurance named, liberation","why":"Hand-post proof Nov 30–Dec 2 (44 views when scheduled posts sat at 0); Dec 18 post 63 views","hook":"E13","notes":"","theme":"","goal":""},{"id":"9ce020c3-ed41-5cb1-b0cf-5886b458a126","kind":"song","level":"day","status":"suggestion","title":"In Key","song":"In Key","album":"ALL IN","date":"2027-01-10","time":"7:30 PM","format":"Waveform lyric, grace sets the rhythm","why":"Only fully on-time three-leg cross-post of Dec 14–20 week; Nov 23 clip 76 views, then most-viewed","hook":"E12","notes":"","theme":"","goal":""},{"id":"5bd9450b-01f9-53bd-9a3a-0a2394bcbdd3","kind":"song","level":"day","status":"suggestion","title":"Run It Straight","song":"Run It Straight","album":"A.I.M.","date":"2027-01-11","time":"7:30 AM","format":"Scenery: empty track at dawn, eyes on Jesus","why":"Dec 21: 59 views, 3.21s avg; steady, no response yet","hook":"E10","notes":"","theme":"","goal":""},{"id":"c93e1f00-9a19-5c29-86a0-a8aee37b0dc8","kind":"song","level":"day","status":"suggestion","title":"Still Frequency","song":"Still Frequency","album":"A.I.M.","date":"2027-01-11","time":"12:30 PM","format":"Waveform lyric, quiet under the sound","why":"Dec 21 winner on likes tiebreak (59 views, 1 like); Dec 22 cross-post tests it off TikTok","hook":"E9","notes":"","theme":"","goal":""},{"id":"30949226-5a56-54a3-b72b-dba72824a563","kind":"song","level":"day","status":"suggestion","title":"Curly Cord Conversations","song":"Curly Cord Conversations","album":"The FAMILIAVERSE","date":"2027-01-11","time":"7:30 PM","format":"Story: 80s living room, family cord","why":"Realism bar clip; Dec 21: 54 views, 3.52s avg, day's best retention","hook":"E16","notes":"","theme":"","goal":""},{"id":"46257475-7115-5814-af32-a24b89df00b3","kind":"song","level":"day","status":"suggestion","title":"Did I Do That?","song":"Did I Do That?","album":"A.I.M.","date":"2027-01-12","time":"7:30 AM","format":"Cover-art lyric","why":"Dec 4: 47 views; Dec 18 post 63 views (AllTime key higher); mid-pack, needs a response test","hook":"E12","notes":"","theme":"","goal":""},{"id":"a094a87b-5cf2-5a37-9aae-d8506e47b58b","kind":"song","level":"day","status":"suggestion","title":"Love Letter Signed","song":"Love Letter Signed","album":"A.I.M.","date":"2027-01-12","time":"12:30 PM","format":"Intimate: \"I loved you first\"","why":"Dec 22 midday slot runs it; January tests whether intimate format lifts response (E13 candidate song from Dec 7–12 records)","hook":"E13","notes":"","theme":"","goal":""},{"id":"b8ca3731-babf-5a28-8f01-33d51eef498c","kind":"decision","level":"day","status":"suggestion","title":"Decision slot: variant test or best signal repeat","song":"","album":"","date":"2027-01-12","time":"7:30 PM","format":"Variant test if approved (Sure Thing Cinematic or Least of These Country), else repeat of the best Jan 1–4 signal","why":"Keeps variants out of the count until David/Matthew rule on them (section 5)","hook":"E15","notes":"Runs only after David and Matthew rule on the variants. Until then this slot is a question, not a song.","theme":"","goal":""},{"id":"96860865-f67b-5556-a443-c204e5aa4734","kind":"theme","level":"quarter","status":"suggestion","title":"Q4 2026 bridge: Christmas week","song":"","album":"","date":"2026-12-25","time":"","format":"","why":"Dec 21-22 the verse gate had no verse on file. Christmas week is where the rolling 14-day verse rule starts.","hook":"","notes":"","theme":"Finish the year clean: Dec 25-31 songs and verses picked ahead, gate never dry.","goal":"Bridge into January with no empty Deck days and verses seeded 14 days out."},{"id":"5df6a3fc-35a0-5fcf-8f94-aa607f00df81","kind":"theme","level":"quarter","status":"suggestion","title":"Q1 2027: second look, then double down","song":"","album":"","date":"2027-01-01","time":"","format":"","why":"Songs were picked week to week and recent winners repeated. Q1 replaces guessing with a catalog-wide test, then lets the numbers choose.","hook":"","notes":"","theme":"January gives every published song a fair concept-first test, buried first. February tiers on evidence. March narrows to a focus tier with series and community.","goal":"Earn saves and shares, not just views: Dec 14-21 had zero of both, and the win floor of 5 has never been met."},{"id":"8cb66e90-577c-577c-8a99-6bbc8d5b613d","kind":"theme","level":"month","status":"suggestion","title":"December bridge (Dec 25-31)","song":"","album":"","date":"2026-12-25","time":"","format":"","why":"Dec 24 is seeded. Dec 25 onward was empty when this plan was drafted.","hook":"","notes":"","theme":"Christmas week: verse catch-up plus buried-first song picks, delegated or named by David.","goal":"No empty days, verses seeded through Jan 1 and beyond."},{"id":"ef0fa36e-2e6c-53bd-987b-6f3e03913cfa","kind":"theme","level":"month","status":"suggestion","title":"January: catalog second look","song":"","album":"","date":"2027-01-01","time":"","format":"","why":"Many songs posted once in November at 0-1 views and never returned. January settles which songs can travel.","hook":"","notes":"","theme":"All 35 unique published songs get one proper concept-first clip Jan 1-12, buried first; Jan 13-31 fills by decision rules from January numbers.","goal":"Every song fairly tested with a tagged hook experiment; fallback-covered slots do not count as the fair test."},{"id":"a923e051-0b50-5213-a7de-a2eba74059ee","kind":"theme","level":"month","status":"suggestion","title":"February: double down or cut","song":"","album":"","date":"2027-02-01","time":"","format":"","why":"Repeating flat songs is what made December feel like a loop. February makes the catalog earn its slots.","hook":"","notes":"","theme":"Tier A songs get new hooks and angles; Tier B gets one more fair test; Tier C flat after two tests loses TikTok slots.","goal":"Spend slots only where January proved response: saves, shares, comments, watch time."},{"id":"4a950476-0ebb-5faf-896d-3edda7c0aa30","kind":"theme","level":"month","status":"suggestion","title":"March: focus tier, series, community","song":"","album":"","date":"2027-03-01","time":"","format":"","why":"A small focus tier goes deeper than 35 songs spread thin. Size is a David and Matthew decision.","hook":"","notes":"","theme":"Top focus-tier songs carry recurring series formats; community moves only on songs with proven response.","goal":"Turn proven songs into named weekly moments people come back for."},{"id":"1a9c1741-1676-533d-b135-3ab47f856cd8","kind":"theme","level":"week","status":"suggestion","title":"Christmas week: verses ahead, songs buried-first","song":"","album":"","date":"2026-12-27","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Verse catch-up Dec 25-Jan 1 plus bridge song picks. Exam morning Dec 29 carries Joshua 1:9.","goal":"Deck seeded before the gap is two days out, every day."},{"id":"dee5d3a1-5bf0-59cd-b838-4d53e3369d7c","kind":"theme","level":"week","status":"suggestion","title":"First pass week 1: buried songs lead","song":"","album":"","date":"2027-01-03","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Jan 3-9 first-pass songs, each day one buried, one mid, one proven anchor. Hook tests E9/E10/E12/E13/E15/E16 tagged per slot.","goal":"No day is all buried; every clip tests one variable."},{"id":"eb35b4f0-5c68-5437-a9e4-18a530e5fec2","kind":"theme","level":"week","status":"suggestion","title":"First pass closes, rules take over","song":"","album":"","date":"2027-01-10","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Jan 10-12 finish the 35; Jan 13-16 slots assigned Monday by signal repeats, second angles, experiments, story builds.","goal":"First repeat decisions come from January's own morning reads, not December habits."},{"id":"8376524b-fe88-598e-99f1-2e73ebc5621a","kind":"theme","level":"week","status":"suggestion","title":"Rule-filled week: repeats must be re-edits","song":"","album":"","date":"2027-01-17","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"7 signal repeats, 7 second angles, 4 experiment slots, 3 story/cinematic builds. No song repeats within 5 days unless it met the win floor.","goal":"A repeat is a new hook or section, never the identical clip."},{"id":"1bfc08ba-1909-55f6-b278-7c3b5c590c23","kind":"theme","level":"week","status":"suggestion","title":"Rule-filled week: experiment verdicts due","song":"","album":"","date":"2027-01-24","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"E9/E10/E12/E15 each need 3+ test posts and a day-7 verdict against CCC medians. Keep the winner, stop the loser.","goal":"Experiments end in verdicts, not vibes."},{"id":"00466318-a6d8-5785-9d62-0895150952c7","kind":"theme","level":"week","status":"suggestion","title":"Tiering week: February is chosen Feb 1","song":"","album":"","date":"2027-01-31","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Mon Feb 1 tiering review goes to David and Matthew before February slots seed. E11 closes by practice if January stayed clean.","goal":"February songs are picked by January evidence, in the open."},{"id":"02c1a3fe-c75a-5c9c-a73b-d181b6dbad92","kind":"theme","level":"week","status":"suggestion","title":"Tier A angles, Tier B last tests","song":"","album":"","date":"2027-02-07","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"12 Tier A slots with new hooks, 6 Tier B fair tests with the winning January format, 3 experiment/series tests.","goal":"Tier B passes and promotes, or drops Mar 1."},{"id":"4f466124-e24c-5792-a522-a54898bc32bb","kind":"theme","level":"week","status":"suggestion","title":"Double down on response","song":"","album":"","date":"2027-02-14","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Win-floor songs repeat within 72 hours while the signal is warm. Story/cinematic builds go to Tier A first.","goal":"Warm signal beats cold rotation."},{"id":"fd26bc8d-c35a-50c9-b29d-56cf59f379e9","kind":"theme","level":"week","status":"suggestion","title":"Focus tier takes shape","song":"","album":"","date":"2027-02-21","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Top Tier A songs by saves, shares, and comments start carrying series formats ahead of March.","goal":"March focus songs should already feel familiar by Mar 1."},{"id":"d68014ae-d791-54b1-970f-ab518219f663","kind":"theme","level":"week","status":"suggestion","title":"March review week","song":"","album":"","date":"2027-02-28","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Mar 1 tiering and focus-tier size confirmed with David and Matthew before March seeds.","goal":"No March slot is pre-filled by guessing."},{"id":"22b0633b-eb4c-5808-800a-3c0b04dc223e","kind":"theme","level":"week","status":"suggestion","title":"Series week 1: named moments","song":"","album":"","date":"2027-03-07","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"12 focus-tier series slots, 6 Tier A/B support, 3 community/series experiments.","goal":"Recurring formats give people a reason to return on a day, not just a song."},{"id":"e0da9f42-0cc7-5fa6-8dc4-08d9c68b4618","kind":"theme","level":"week","status":"suggestion","title":"Community on proven songs only","song":"","album":"","date":"2027-03-14","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Pinned-question threads and comment-to-DM lyric links ride focus-tier songs with proven response.","goal":"Community effort follows evidence, not hope."},{"id":"60fd863f-8a6e-5796-9118-8e79479a71f0","kind":"theme","level":"week","status":"suggestion","title":"Series deepen or retire","song":"","album":"","date":"2027-03-21","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Series formats that earn saves/shares get a second weekly moment; flat ones retire without drama.","goal":"March adjusts from its own numbers, same as January."},{"id":"4ba83b0d-d0a5-5b32-87f6-7573c9e20128","kind":"theme","level":"week","status":"suggestion","title":"Q1 review: what the quarter proved","song":"","album":"","date":"2027-03-28","time":"","format":"","why":"Weekly rule from the Q1 plan; songs fill in by the numbers, not by guessing ahead.","hook":"","notes":"","theme":"Quarter verdict: which songs, hooks, and formats earned Q2 slots; outreach pitches use focus-tier songs only, exact-message approval.","goal":"Q2 starts from proof, the way Q1 was built to end."},{"id":"57bebb36-a751-59d3-b8eb-6dbcfc6bf3d2","kind":"verse","level":"day","status":"suggestion","title":"Verse: John 1:14","song":"","album":"","date":"2026-12-25","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"Christmas Day: the Word became flesh.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"204312f0-ec9f-57e0-9e84-406ae3f54ba3","kind":"verse","level":"day","status":"suggestion","title":"Verse: Psalm 90:12","song":"","album":"","date":"2026-12-26","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"Number our days, the day after Christmas.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"58ee30d4-8266-5019-8703-1de5f38cbc3a","kind":"verse","level":"day","status":"suggestion","title":"Verse: Isaiah 40:31","song":"","album":"","date":"2026-12-27","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"Wait on the LORD, renewed strength for the week.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"cfcffcdf-a7fd-500b-9cc1-cb5397734d17","kind":"verse","level":"day","status":"suggestion","title":"Verse: Lamentations 3:22-23","song":"","album":"","date":"2026-12-28","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"Great is Thy faithfulness, new every morning.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"4ac8b7da-60f0-5b2c-9cfc-ef10daba23e2","kind":"verse","level":"day","status":"suggestion","title":"Verse: Joshua 1:9","song":"","album":"","date":"2026-12-29","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"Exam morning: be strong and courageous.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"2bae25a5-620f-5141-be28-8424a04fc5d5","kind":"verse","level":"day","status":"suggestion","title":"Verse: Psalm 103:2","song":"","album":"","date":"2026-12-30","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"Forget not all His benefits, year in review.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"96c5ed12-0720-5ffb-ba6f-5c195574b677","kind":"verse","level":"day","status":"suggestion","title":"Verse: Isaiah 43:19","song":"","album":"","date":"2026-12-31","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"New Year's Eve: see, I am doing a new thing.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"c7ed38c3-a718-5fa0-81c8-bd480096d042","kind":"verse","level":"day","status":"suggestion","title":"Verse: Numbers 6:24-26","song":"","album":"","date":"2027-01-01","time":"8:00 AM","format":"Verse gate + 8:00 AM verse story, same verse","why":"New Year blessing over the house.","hook":"","notes":"Suggestion only. Approving here does not seed the gate; Muse seeds approved verses ahead under the 14-day rule.","theme":"","goal":""},{"id":"315d4d09-2189-5d80-9ff3-f1d8213bae41","kind":"decision","level":"day","status":"suggestion","title":"Decision 1: approve the January first pass?","song":"","album":"","date":"2026-12-27","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"Songs, order, formats, and hook tests as tabled Jan 1-12. Everything else waits on this.","hook":"","notes":"Muse recommendation: approve as tabled; edits stay one tap away on every card.","theme":"","goal":""},{"id":"0c269241-88f2-5360-b76c-b04257189f64","kind":"decision","level":"day","status":"suggestion","title":"Decision 2: do the variants count?","song":"","album":"","date":"2027-01-12","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"Sure Thing (Cinematic) and The Least of These (Country Version): separate songs in rotation, or test slots only?","hook":"","notes":"Muse recommendation: test slots yes, catalog count no. Jan 12 runs one, the other gets a late-January experiment slot.","theme":"","goal":""},{"id":"be0b0aca-ba57-5cd8-9a7f-12ad43ac1643","kind":"decision","level":"day","status":"suggestion","title":"Decision 3: Tab 13 and the More for You, Son title","song":"","album":"","date":"2027-01-05","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"What is the Familiaverse Tab 13 entry, and is More for You, Son the exact published title?","hook":"","notes":"Until answered, Tab 13 stays out of rotation and the title is used as-is.","theme":"","goal":""},{"id":"c3609c1f-8b68-530a-928b-55e3c2eea379","kind":"decision","level":"day","status":"suggestion","title":"Decision 4: Impartial the song, Jan 4?","song":"","album":"","date":"2027-01-04","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"One Impartial song clip in the first pass; the serial stays parked either way.","hook":"","notes":"Muse recommendation: yes, the song is fair game; it is the only published song still at zero counted views.","theme":"","goal":""},{"id":"6ae6888c-3001-56ac-bebe-7d498102023d","kind":"decision","level":"day","status":"suggestion","title":"Decision 5: March focus tier size","song":"","album":"","date":"2027-03-01","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"Recommended 6 songs. Smaller means deeper series; larger means thinner.","hook":"","notes":"Decide Mar 1 with February numbers in hand.","theme":"","goal":""},{"id":"b675eb9c-ae47-5427-b742-52728701bcfa","kind":"decision","level":"day","status":"suggestion","title":"Decision 6: launch the 4:30 PM focus slot?","song":"","album":"","date":"2027-02-01","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"A fourth daily TikTok for one focus song all week, or keep 3 a day through Q1?","hook":"","notes":"Muse recommendation: decide Feb 1 with tier data, not now.","theme":"","goal":""},{"id":"ec9dfc41-6336-5493-a033-72677260e464","kind":"decision","level":"day","status":"suggestion","title":"Decision 7: close the E8 repost test?","song":"","album":"","date":"2027-01-20","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"January's second look supersedes the identical-clip repost conditions for Bloodline, Rock Beneath, and Rerouted.","hook":"","notes":"Muse recommendation: close E8 as superseded once their January clips count views.","theme":"","goal":""},{"id":"d2d2a1c3-f16d-5e33-8983-6a8d8cde97f9","kind":"decision","level":"day","status":"suggestion","title":"Decision 8: Dec 25-31 bridge picks","song":"","album":"","date":"2026-12-25","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"Approve the verse catch-up and name who picks Christmas week songs, or delegate picks buried-first.","hook":"","notes":"Dec 24 is seeded; Dec 25 onward needs this call.","theme":"","goal":""},{"id":"e6b5035c-0593-5ed8-a2fe-169153f5324b","kind":"decision","level":"day","status":"suggestion","title":"Decision 9: rescue-or-skip cross-post backlog","song":"","album":"","date":"2026-12-28","time":"","format":"Decision card: approve, edit, or archive here; talk it through in Brother Talk.","why":"Close to Kin, Love Letter Signed, First Place, When God, Closer Than A Brother cross-posts, plus the Boat Too YouTube leg. No duplicates without David's word.","hook":"","notes":"A decision before Jan 1 lets the cross-post path start January honest.","theme":"","goal":""}];
+
+let planData = null; // { entries, profiles, songs, verseDates, signature }
+let planNav = { level: "quarters", quarter: "2027-Q1", month: "2027-01",
+  weekStart: null, day: null, filter: "all", editing: null, adding: false, commenting: null };
+try {
+  const saved = JSON.parse(sessionStorage.getItem("ccc-plan-nav") || "null");
+  if (saved && saved.level) planNav = { ...planNav, ...saved, editing: null, adding: false, commenting: null };
+} catch (e) { /* private mode: nav just will not persist */ }
+let planLiveStarted = false;
+let planPollTimer = null;
+
+function planSaveNav() {
+  try { sessionStorage.setItem("ccc-plan-nav", JSON.stringify(planNav)); } catch (e) { /* fine */ }
+}
+function planBrotherIds() {
+  const profs = (planData && planData.profiles) || [];
+  const ids = profs.filter((p) => p.display_name === "David" || p.display_name === "Matthew").map((p) => p.id);
+  return ids.length ? ids : ["f59b86df-90b0-4395-89b9-9d5cd1738db6", "92105410-e4b4-409c-9b64-24d6a7c500c2"];
+}
+function planName(actorId) {
+  if (!actorId) return "Muse";
+  return actorNameFor(actorId, null, (planData && planData.profiles) || []);
+}
+async function loadPlanning() {
+  const [acts, songsRes, versesRes, profiles] = await Promise.all([
+    supa.from("actions").select("id, actor_id, verb, card_id, body, created_at")
+      .eq("card_type", "plan").order("created_at", { ascending: true }).limit(2000),
+    supa.from("songs").select("id, title, album, status").eq("status", "published").order("title"),
+    supa.from("actions").select("body, created_at").eq("verb", "verse").eq("card_type", "verse")
+      .order("created_at", { ascending: false }).limit(160),
+    allProfiles(),
+  ]);
+  const verseDates = [];
+  const verseByDate = {};
+  for (const row of versesRes.data || []) {
+    try {
+      const v = JSON.parse(row.body || "{}");
+      if (v && v.date && !verseByDate[v.date]) { verseByDate[v.date] = v; verseDates.push(v.date); }
+    } catch (err) { /* a malformed verse row never blocks Planning */ }
+  }
+  const events = acts.data || [];
+  planData = {
+    entries: planMergeEvents(PLAN_SEED, events),
+    profiles: profiles || [],
+    songs: (songsRes.data || []).filter((s) => !/fresh fire|revealed life/i.test(s.album || "")),
+    verseDates, verseByDate,
+    signature: events.length + ":" + (events.length ? events[events.length - 1].id : "seed"),
+    serverRows: events.length,
+  };
+  return planData;
+}
+async function planWrite(verb, entryId, bodyObj) {
+  const { error } = await supa.from("actions").insert({
+    actor_id: session.user.id, verb, card_type: "plan", card_id: entryId,
+    body: bodyObj ? JSON.stringify(bodyObj) : null,
+  });
+  if (error) { alert(`That did not save: ${error.message}`); return false; }
+  return true;
+}
+async function planRefresh(keepPlace) {
+  const kp = keepPlace ? capturePlace() : null;
+  await loadPlanning();
+  paintPlanning();
+  if (kp) restorePlace(kp);
+}
+function startPlanLive() {
+  if (planLiveStarted || !supa) return;
+  planLiveStarted = true;
+  try {
+    supa.channel("ccc-plan-live")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "actions" },
+        (payload) => {
+          const row = payload && payload.new;
+          if (row && row.card_type === "plan" && currentTab === "plan" && !planNav.editing && !planNav.adding) {
+            planRefresh(true);
+          }
+        })
+      .subscribe();
+  } catch (err) { /* the poll below still covers Planning */ }
+  planPollTimer = setInterval(async () => {
+    if (currentTab !== "plan" || planNav.editing || planNav.adding || planNav.commenting) return;
+    try {
+      const before = planData && planData.signature;
+      const { data } = await supa.from("actions").select("id, created_at")
+        .eq("card_type", "plan").order("created_at", { ascending: false }).limit(1);
+      const sig = data && data.length ? data[0].id : null;
+      if (sig && before && !before.endsWith(sig)) planRefresh(true);
+    } catch (err) { /* the next tick retries */ }
+  }, 20000);
+}
+
+function planProgressBar(p) {
+  return `<div class="plan-progress" role="img" aria-label="${p.approved} of ${p.total} approved">
+    <span style="width:${p.pct}%"></span></div>
+    <div class="plan-progress-label">${p.approved}/${p.total} approved by both brothers${p.needsBrother ? ` · ${p.needsBrother} needs the other brother` : ""}${p.suggestions ? ` · ${p.suggestions} Muse suggestions waiting` : ""}</div>`;
+}
+function planStatePill(entry) {
+  const s = planEntryState(entry, planBrotherIds());
+  const label = { approved: "Approved", "needs-brother": "Needs a brother",
+    suggestion: "Suggested by Muse", proposed: "Proposed", archived: "Archived" }[s];
+  return `<span class="pill plan-pill-${s}">${label}</span>`;
+}
+function planApprovalChecks(entry) {
+  const profs = (planData && planData.profiles) || [];
+  return ["David", "Matthew"].map((name) => {
+    const p = profs.find((x) => x.display_name === name);
+    const on = p && entry.approvals && entry.approvals[p.id];
+    return `<span class="plan-check ${on ? "on" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>${name}</span>`;
+  }).join("");
+}
+function planEntryCard(entry) {
+  const state = planEntryState(entry, planBrotherIds());
+  const mine = entry.approvals && entry.approvals[session.user.id];
+  const when = [entry.date ? fmtDayISO(entry.date) : "", entry.time].filter(Boolean).join(" · ");
+  const meta = [entry.album, entry.format].filter(Boolean).join(" · ");
+  const editing = planNav.editing === entry.id;
+  const commenting = planNav.commenting === entry.id;
+  return `
+  <article class="card plan-entry plan-kind-${esc(entry.kind)}" id="card-plan-${entry.id}">
+    <div class="row between">
+      <h3>${esc(entry.title || entry.song || "Untitled idea")}</h3>
+      ${talkButton("plan", entry.id, entry.title || entry.song || "Plan entry")}
+    </div>
+    <div class="plan-meta">${when ? `<span>${esc(when)}</span>` : ""}${meta ? `<span>${esc(meta)}</span>` : ""}${entry.hook ? `<span class="plan-hook">${esc(entry.hook)}</span>` : ""}</div>
+    <div class="row plan-state-row">${planStatePill(entry)}<span class="plan-checks">${planApprovalChecks(entry)}</span></div>
+    ${entry.theme ? `<div class="plan-why"><strong>Theme:</strong> ${esc(entry.theme)}</div>` : ""}
+    ${entry.goal ? `<div class="plan-why"><strong>Goal:</strong> ${esc(entry.goal)}</div>` : ""}
+    ${entry.why ? `<div class="plan-why"><strong>Why:</strong> ${esc(entry.why)}</div>` : ""}
+    ${entry.notes ? `<div class="muted plan-notes">${esc(entry.notes)}</div>` : ""}
+    <div class="muted plan-byline">${entry.suggestedBy ? `Suggested by ${esc(planName(entry.suggestedBy))}` : ""}${entry.lastEditor && entry.lastEditor !== entry.suggestedBy ? ` · last edited by ${esc(planName(entry.lastEditor))}` : ""}</div>
+    ${entry.comments && entry.comments.length ? `<div class="plan-comments">${entry.comments.map((c) =>
+      `<div class="plan-comment"><strong>${esc(planName(c.actor_id))}</strong> ${esc(c.text)}</div>`).join("")}</div>` : ""}
+    ${editing ? planEntryForm(entry) : `
+    <div class="row plan-actions">
+      ${state === "suggestion" ? `<button class="primary small" data-plan-accept="${entry.id}">Accept suggestion</button>` : ""}
+      <button class="${mine ? "ghost" : "primary"} small" data-plan-approve="${entry.id}">${mine ? "Approved by you — tap to undo" : "Approve"}</button>
+      <button class="ghost small" data-plan-edit="${entry.id}">Edit</button>
+      <button class="ghost small" data-plan-duplicate="${entry.id}">Duplicate</button>
+      <button class="ghost small" data-plan-comment="${entry.id}">Comment</button>
+      <button class="ghost small plan-decline" data-plan-archive="${entry.id}">${state === "suggestion" ? "Decline" : "Archive"}</button>
+    </div>`}
+    ${commenting ? `
+    <div class="plan-comment-form">
+      <textarea id="plan-comment-text" rows="2" placeholder="Say it plain, brother..."></textarea>
+      <div class="row" style="margin-top:6px">
+        <button class="primary small" data-plan-comment-save="${entry.id}">Post comment</button>
+        <button class="ghost small" data-plan-comment-cancel="1">Cancel</button>
+      </div>
+    </div>` : ""}
+  </article>`;
+}
+function planSongOptions(selected) {
+  const songs = (planData && planData.songs) || [];
+  const seen = new Set();
+  const opts = [];
+  for (const s of songs) {
+    const key = planNormTitle(s.title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    opts.push(`<option value="${esc(s.title)}" data-album="${esc(s.album || "")}"${planNormTitle(s.title) === planNormTitle(selected) ? " selected" : ""}>${esc(s.title)}${s.album ? ` — ${esc(s.album)}` : ""}</option>`);
+  }
+  return `<option value="">No song / free title</option>` + opts.join("");
+}
+function planEntryForm(entry) {
+  const e = entry || { title: "", song: "", album: "", date: planNav.day || todayISO(),
+    time: "7:30 AM", format: "", why: "", hook: "", notes: "", kind: "idea", level: "day" };
+  const id = entry ? entry.id : "new";
+  return `
+  <form class="plan-form" data-plan-form="${id}">
+    <label>Title<input type="text" name="title" value="${esc(e.title || "")}" placeholder="What is this plan entry?"></label>
+    <label>Song (published catalog)<select name="song">${planSongOptions(e.song)}</select></label>
+    <div class="plan-form-grid">
+      <label>Date<input type="date" name="date" value="${esc(e.date || "")}"></label>
+      <label>Time<select name="time">${["7:30 AM", "12:30 PM", "7:30 PM", "8:00 AM", "1:30 PM", "6:00 PM", "8:00 PM", "8:15 PM", ""]
+        .map((t) => `<option value="${t}"${t === e.time ? " selected" : ""}>${t || "No set time"}</option>`).join("")}</select></label>
+    </div>
+    <label>Format / angle<input type="text" name="format" value="${esc(e.format || "")}" placeholder="Story, Scenery, Waveform, Cover-art, Intimate, Navy..."></label>
+    <label>Why (concise reasoning)<textarea name="why" rows="3" placeholder="Why this song, this day, this angle?">${esc(e.why || "")}</textarea></label>
+    <div class="plan-form-grid">
+      <label>Hook test<select name="hook"><option value="">None</option>${PLAN_EXPERIMENTS.map(([k]) =>
+        `<option value="${k}"${k === e.hook ? " selected" : ""}>${k}</option>`).join("")}</select></label>
+      <label>Kind<select name="kind">${["song", "idea", "theme", "verse", "decision"].map((k) =>
+        `<option value="${k}"${k === e.kind ? " selected" : ""}>${k}</option>`).join("")}</select></label>
+    </div>
+    <label>Notes<textarea name="notes" rows="2">${esc(e.notes || "")}</textarea></label>
+    <div class="row" style="margin-top:8px">
+      <button class="primary small" type="submit">${entry ? "Save edit" : "Add to plan"}</button>
+      <button class="ghost small" type="button" data-plan-form-cancel="1">Cancel</button>
+    </div>
+    ${entry ? `<div class="muted" style="margin-top:6px">Changing the song, date, time, or format resets the other brother's approval, so nobody stays approved on a plan they never saw.</div>` : ""}
+  </form>`;
+}
+function planSummaryCard({ title, sub, theme, goal, progress, nav, tone }) {
+  return `
+  <button class="plan-summary plan-tone-${tone || "red"}" data-plan-nav="${esc(nav)}" type="button">
+    <span class="plan-summary-title">${esc(title)}</span>
+    ${sub ? `<span class="plan-summary-sub">${esc(sub)}</span>` : ""}
+    ${theme ? `<span class="plan-summary-theme">${esc(theme)}</span>` : ""}
+    ${goal ? `<span class="plan-summary-goal">${esc(goal)}</span>` : ""}
+    ${progress ? planProgressBar(progress) : ""}
+    <span class="plan-summary-arrow" aria-hidden="true">›</span>
+  </button>`;
+}
+function planCrumbs() {
+  const n = planNav;
+  const parts = [`<button class="plan-crumb" data-plan-nav="quarters" type="button">Planning</button>`];
+  if (n.level !== "quarters") parts.push(`<button class="plan-crumb" data-plan-nav="quarter:${n.quarter}" type="button">${esc(n.quarter.replace("-", " "))}</button>`);
+  if (["week", "day"].includes(n.level) || n.level === "month") {
+    if (n.month) parts.push(`<button class="plan-crumb" data-plan-nav="month:${n.month}" type="button">${esc(new Date(n.month + "-15T12:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" }))}</button>`);
+  }
+  if (["week", "day"].includes(n.level) && n.weekStart) {
+    parts.push(`<button class="plan-crumb" data-plan-nav="week:${n.weekStart}" type="button">Week of ${esc(fmtDayISO(n.weekStart))}</button>`);
+  }
+  if (n.level === "day" && n.day) parts.push(`<span class="plan-crumb current">${esc(fmtDayISO(n.day))}</span>`);
+  if (n.level === "inbox") parts.push(`<span class="plan-crumb current">Suggestions inbox</span>`);
+  if (n.level === "decisions") parts.push(`<span class="plan-crumb current">Decision queue</span>`);
+  if (n.level === "coverage") parts.push(`<span class="plan-crumb current">Catalog coverage</span>`);
+  return `<nav class="plan-crumbs" aria-label="Planning breadcrumb">${parts.join('<span class="plan-crumb-sep">›</span>')}</nav>`;
+}
+function planFilterRow(entries) {
+  const needs = entries.filter((e) => planEntryState(e, planBrotherIds()) !== "approved").length;
+  return `<div class="row plan-filter-row">
+    <button class="ghost small ${planNav.filter === "all" ? "plan-filter-on" : ""}" data-plan-filter="all" type="button">All (${entries.length})</button>
+    <button class="ghost small ${planNav.filter === "needs" ? "plan-filter-on" : ""}" data-plan-filter="needs" type="button">Needs a brother (${needs})</button>
+    <button class="ghost small" data-plan-add="1" type="button">+ Add idea</button>
+  </div>${planNav.adding ? `<div class="card plan-entry">${planEntryForm(null)}</div>` : ""}`;
+}
+function planFiltered(entries) {
+  return planNav.filter === "needs"
+    ? entries.filter((e) => planEntryState(e, planBrotherIds()) !== "approved")
+    : entries;
+}
+function planEntryList(entries, emptyText) {
+  const list = planFiltered(entries);
+  return list.length ? list.map(planEntryCard).join("")
+    : `<div class="empty">${esc(emptyText || "Nothing here yet. Add an idea and it lands for both brothers.")}</div>`;
+}
+function planMonthLabel(monthKey) {
+  return new Date(monthKey + "-15T12:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+function planWeeksInMonth(monthKey) {
+  const first = monthKey + "-01";
+  const next = planShiftISO(first, 32).slice(0, 7) + "-01";
+  const weeks = [];
+  for (let w = planWeekStartISO(first); w < next; w = planShiftISO(w, 7)) weeks.push(w);
+  return weeks;
+}
+
+function paintPlanning() {
+  const root = document.getElementById("plan-root");
+  if (!root || !planData) return;
+  const entries = planData.entries.filter((e) => !e.archived);
+  const brothers = planBrotherIds();
+  const n = planNav;
+  let html = planCrumbs();
+
+  if (n.level === "quarters") {
+    const today = todayISO();
+    const horizon = planVerseHorizon(planData.verseDates, today);
+    const coverage = planCoverage(entries, PLAN_CATALOG_35, "2027-01");
+    const inbox = entries.filter((e) => planEntryState(e, brothers) === "suggestion");
+    const decisions = entries.filter((e) => e.kind === "decision");
+    const thisWeek = planWeekStartISO(today);
+    html += `
+    <p class="muted plan-intro">Quarters to days, planned together. Muse suggests with reasoning, either brother approves or edits, and nothing here posts or seeds the Deck by itself.</p>
+    <div class="plan-shortcuts">
+      <button class="plan-shortcut" data-plan-nav="week:${thisWeek}" type="button"><strong>This week</strong><span>Week of ${esc(fmtDayISO(thisWeek))}</span></button>
+      <button class="plan-shortcut" data-plan-nav="inbox" type="button"><strong>Suggestions inbox</strong><span>${inbox.length} Muse suggestions waiting</span></button>
+      <button class="plan-shortcut" data-plan-nav="decisions" type="button"><strong>Decision queue</strong><span>${decisions.length} open Q1 decisions</span></button>
+      <button class="plan-shortcut" data-plan-nav="coverage" type="button"><strong>Catalog coverage</strong><span>${coverage.covered.length}/${coverage.total} songs hold a January slot</span></button>
+    </div>
+    <div class="card plan-verse-card ${horizon.warn ? "plan-warn" : ""}">
+      <strong>Verse horizon:</strong> ${horizon.through
+        ? `seeded through ${esc(fmtDayISO(horizon.through))} (${horizon.days} days of cover)`
+        : "no future verses seeded"}${horizon.warn ? " — under the 7-day warning line. The 14-day rule needs seeding." : " — inside the 14-day rule."}
+    </div>
+    ${["2026-Q4", "2027-Q1"].map((q) => {
+      const qEntries = planEntriesFor(entries, { quarter: q });
+      const theme = qEntries.find((e) => e.level === "quarter");
+      return planSummaryCard({
+        title: q.replace("-", " ") + (q === "2026-Q4" ? " bridge" : ""),
+        sub: q === "2026-Q4" ? "Christmas week into the new year" : "January second look · February tiers · March focus",
+        theme: theme && theme.theme, goal: theme && theme.goal,
+        progress: planProgress(qEntries.filter((e) => e.level === "day"), brothers),
+        nav: "quarter:" + q, tone: q === "2026-Q4" ? "gold" : "red",
+      });
+    }).join("")}
+    <div class="card plan-experiments">
+      <h3>Experiments riding the plan</h3>
+      <div class="row">${PLAN_EXPERIMENTS.map(([k, label]) => `<span class="plan-hook" title="${esc(label)}">${k} · ${esc(label)}</span>`).join("")}</div>
+      <div class="muted" style="margin-top:6px">One variable per test slot, 3+ posts, day-7 verdict against CCC medians. Dec 14-21: zero saves, zero shares. That is the problem Q1 is built to fix.</div>
+    </div>`;
+  } else if (n.level === "quarter") {
+    const months = n.quarter === "2026-Q4" ? ["2026-12"] : ["2027-01", "2027-02", "2027-03"];
+    const qTheme = entries.find((e) => e.level === "quarter" && planQuarterKey(e.date) === n.quarter);
+    html += `<h3 class="plan-level-title">${esc(n.quarter.replace("-", " "))}</h3>
+      ${qTheme ? planEntryCard(qTheme) : ""}
+      ${months.map((m, i) => {
+        const mEntries = planEntriesFor(entries, { month: m });
+        const theme = mEntries.find((e) => e.level === "month");
+        return planSummaryCard({
+          title: planMonthLabel(m), sub: theme ? theme.title : "",
+          theme: theme && theme.theme, goal: theme && theme.goal,
+          progress: planProgress(mEntries.filter((e) => e.level === "day"), brothers),
+          nav: "month:" + m, tone: ["red", "violet", "teal", "gold"][i % 4],
+        });
+      }).join("")}`;
+  } else if (n.level === "month") {
+    const mEntries = planEntriesFor(entries, { month: n.month });
+    const theme = mEntries.find((e) => e.level === "month");
+    html += `<h3 class="plan-level-title">${esc(planMonthLabel(n.month))}</h3>
+      ${theme ? planEntryCard(theme) : ""}
+      ${planFilterRow(mEntries.filter((e) => e.level === "day"))}
+      ${planWeeksInMonth(n.month).map((w, i) => {
+        const wEntries = planEntriesFor(entries, { weekStart: w });
+        const wTheme = wEntries.find((e) => e.level === "week");
+        return planSummaryCard({
+          title: `Week of ${fmtDayISO(w)}`,
+          sub: wTheme ? wTheme.title : `${wEntries.filter((e) => e.level === "day").length} plan entries`,
+          theme: wTheme && wTheme.theme, goal: wTheme && wTheme.goal,
+          progress: planProgress(wEntries.filter((e) => e.level === "day"), brothers),
+          nav: "week:" + w, tone: ["violet", "teal", "gold", "red"][i % 4],
+        });
+      }).join("")}`;
+  } else if (n.level === "week") {
+    const wEntries = planEntriesFor(entries, { weekStart: n.weekStart });
+    const theme = wEntries.find((e) => e.level === "week");
+    html += `<h3 class="plan-level-title">Week of ${esc(fmtDayISO(n.weekStart))}</h3>
+      ${theme ? planEntryCard(theme) : ""}
+      ${planFilterRow(wEntries.filter((e) => e.level === "day"))}
+      ${Array.from({ length: 7 }, (_, i) => planShiftISO(n.weekStart, i)).map((day, i) => {
+        const dEntries = planEntriesFor(entries, { day }).filter((e) => e.level === "day");
+        const verse = planData.verseByDate[day];
+        return planSummaryCard({
+          title: fmtDayISO(day),
+          sub: dEntries.length ? dEntries.map((e) => e.song || e.title).join(" · ") : "Nothing planned yet",
+          theme: verse ? `Verse seeded: ${verse.ref}` : "",
+          progress: dEntries.length ? planProgress(dEntries, brothers) : null,
+          nav: "day:" + day, tone: ["gold", "red", "violet", "teal"][i % 4],
+        });
+      }).join("")}`;
+  } else if (n.level === "day") {
+    const dEntries = planEntriesFor(entries, { day: n.day }).filter((e) => e.level === "day");
+    const verse = planData.verseByDate[n.day];
+    const verseSuggestion = dEntries.find((e) => e.kind === "verse");
+    html += `<h3 class="plan-level-title">${esc(fmtDayISO(n.day))}</h3>
+      <div class="card plan-verse-card ${verse ? "" : "plan-warn"}"><strong>Verse of the day:</strong>
+        ${verse ? `${esc(verse.ref)} — seeded, gate and 8:00 AM story match.`
+          : verseSuggestion ? `not seeded yet. Muse suggests ${esc(verseSuggestion.title.replace(/^Verse:\s*/, ""))} below; approving it tells Muse to seed it ahead.`
+          : "not seeded yet for this day."}</div>
+      ${planFilterRow(dEntries)}
+      ${planEntryList(dEntries, "No plan entries this day yet. Add an idea above.")}
+      <h3 class="plan-level-title">On the Deck this day</h3>
+      <div id="plan-deck"><div class="empty">Loading the day's cards...</div></div>`;
+    root.innerHTML = html;
+    paintPlanDeck(n.day);
+    return;
+  } else if (n.level === "inbox") {
+    const inbox = entries.filter((e) => planEntryState(e, brothers) === "suggestion")
+      .sort(planEntrySort);
+    html += `<h3 class="plan-level-title">Suggestions inbox</h3>
+      <p class="muted plan-intro">Every Muse suggestion still waiting on a brother, soonest first. Accept turns it into a proposal with your approval on it; Decline archives it.</p>
+      ${planFilterRow(inbox)}
+      ${planEntryList(inbox, "Inbox zero. Every suggestion has been touched by a brother.")}`;
+  } else if (n.level === "decisions") {
+    const decisions = entries.filter((e) => e.kind === "decision").sort(planEntrySort);
+    html += `<h3 class="plan-level-title">Decision queue</h3>
+      <p class="muted plan-intro">The open Q1 calls, in the order they unblock the plan. One at a time, brothers.</p>
+      ${planFilterRow(decisions)}
+      ${planEntryList(decisions, "No open decisions. The queue is clear.")}`;
+  } else if (n.level === "coverage") {
+    const coverage = planCoverage(entries, PLAN_CATALOG_35, "2027-01");
+    html += `<h3 class="plan-level-title">Catalog coverage</h3>
+      <div class="card plan-coverage">
+        <div class="plan-coverage-num">${coverage.covered.length}<span>/${coverage.total}</span></div>
+        <div>unique published songs hold a January slot</div>
+        ${planProgressBar({ approved: coverage.covered.length, total: coverage.total, pct: coverage.pct, needsBrother: 0, suggestions: 0 })}
+        ${coverage.missing.length
+          ? `<div class="plan-why"><strong>Still missing, buried first:</strong> ${coverage.missing.map(esc).join(", ")}</div>`
+          : `<div class="plan-why"><strong>Full catalog covered.</strong> Every published song gets its January second look.</div>`}
+        <div class="muted">Variants (Sure Thing Cinematic, Least of These Country) and Tab 13 stay out of the count until the brothers rule on them in the decision queue.</div>
+      </div>
+      ${planFilterRow(planEntriesFor(entries, { month: "2027-01", kind: "song" }))}
+      ${planEntryList(planEntriesFor(entries, { month: "2027-01", kind: "song" }))}`;
+  }
+  root.innerHTML = html;
+}
+async function paintPlanDeck(day) {
+  const el = document.getElementById("plan-deck");
+  if (!el) return;
+  try {
+    const { data: slots } = await supa.from("slots").select("*, songs(title, album)")
+      .eq("slot_date", day).order("scheduled_at", { ascending: true });
+    const clipMap = await clipsBySlot(slots || []);
+    if (currentTab !== "plan" || planNav.day !== day) return;
+    const target = document.getElementById("plan-deck");
+    if (!target) return;
+    target.innerHTML = slots && slots.length ? slots.map((s) => {
+      const c = clipMap[s.id];
+      return `<div class="plan-row plan-deck-row" data-goto="calendar" data-goto-target="card-slot-${s.id}" role="button" tabindex="0">
+        <span class="plan-time">${esc(s.time_label || "")}</span>
+        <span class="plan-main"><strong>${esc(slotTitle(s, c))}</strong>
+        <span class="muted">${s.songs?.album ? `${esc(s.songs.album)} · ` : ""}${esc(platformsLabel(s))} · ${esc(slotKindLabel(s))}</span></span>
+        ${displayPill(c, s)}
+      </div>`;
+    }).join("") : `<div class="empty">No Deck cards seeded this day yet. Planning approvals come first; Muse seeds the week from them.</div>`;
+  } catch (err) {
+    const target = document.getElementById("plan-deck");
+    if (target) target.innerHTML = `<div class="empty">The Deck read hit a snag. The plan above is still yours to edit.</div>`;
+  }
+}
+
+async function renderPlan() {
+  view().innerHTML = `<h2 class="section-title">Planning</h2><div id="plan-root">
+    <div class="empty">Loading the plan...</div></div>`;
+  startPlanLive();
+  try {
+    await loadPlanning();
+  } catch (err) {
+    planData = { entries: planMergeEvents(PLAN_SEED, []), profiles: [], songs: [],
+      verseDates: [], verseByDate: {}, signature: "seed", serverRows: 0 };
+  }
+  if (currentTab === "plan") paintPlanning();
+}
+
+// Planning taps: one delegated handler, in-place repaints only.
+document.addEventListener("click", async (e) => {
+  if (currentTab !== "plan") return;
+  const nav = e.target.closest("[data-plan-nav]");
+  if (nav) {
+    const [kind, value] = nav.dataset.planNav.split(/:(.+)/).filter(Boolean);
+    planNav.editing = null; planNav.adding = false; planNav.commenting = null;
+    if (kind === "quarters") planNav.level = "quarters";
+    else if (kind === "quarter") { planNav.level = "quarter"; planNav.quarter = value; }
+    else if (kind === "month") {
+      planNav.level = "month"; planNav.month = value;
+      planNav.quarter = planQuarterKey(value + "-15");
+    } else if (kind === "week") {
+      planNav.level = "week"; planNav.weekStart = value;
+      planNav.month = planMonthKey(planShiftISO(value, 3));
+      planNav.quarter = planQuarterKey(value);
+    } else if (kind === "day") {
+      planNav.level = "day"; planNav.day = value;
+      planNav.weekStart = planWeekStartISO(value);
+      planNav.month = planMonthKey(value);
+      planNav.quarter = planQuarterKey(value);
+    } else planNav.level = kind;
+    planSaveNav();
+    paintPlanning();
+    window.scrollTo({ top: 0 });
+    return;
+  }
+  const filter = e.target.closest("[data-plan-filter]");
+  if (filter) { planNav.filter = filter.dataset.planFilter; planSaveNav(); paintPlanning(); return; }
+  if (e.target.closest("[data-plan-add]")) {
+    planNav.adding = !planNav.adding; planNav.editing = null; paintPlanning(); return;
+  }
+  if (e.target.closest("[data-plan-form-cancel]")) {
+    planNav.adding = false; planNav.editing = null; paintPlanning(); return;
+  }
+  if (e.target.closest("[data-plan-comment-cancel]")) {
+    planNav.commenting = null; paintPlanning(); return;
+  }
+  const entryOf = (id) => planData && planData.entries.find((x) => x.id === id);
+  const approve = e.target.closest("[data-plan-approve]");
+  if (approve) {
+    const entry = entryOf(approve.dataset.planApprove);
+    if (!entry) return;
+    const mine = entry.approvals && entry.approvals[session.user.id];
+    if (await planWrite(mine ? "plan_unapprove" : "plan_approve", entry.id, null)) planRefresh(true);
+    return;
+  }
+  const accept = e.target.closest("[data-plan-accept]");
+  if (accept) {
+    const entry = entryOf(accept.dataset.planAccept);
+    if (!entry) return;
+    const { approvals, comments, archived, suggestedBy, lastEditor, lastEditAt, ...fields } = entry;
+    if (await planWrite("plan_upsert", entry.id, { ...fields, status: "proposed" }) &&
+        await planWrite("plan_approve", entry.id, null)) planRefresh(true);
+    return;
+  }
+  const edit = e.target.closest("[data-plan-edit]");
+  if (edit) { planNav.editing = edit.dataset.planEdit; planNav.adding = false; paintPlanning();
+    document.getElementById("card-plan-" + planNav.editing)?.scrollIntoView({ block: "center" }); return; }
+  const dup = e.target.closest("[data-plan-duplicate]");
+  if (dup) {
+    const entry = entryOf(dup.dataset.planDuplicate);
+    if (!entry) return;
+    const { approvals, comments, archived, suggestedBy, lastEditor, lastEditAt, id, ...fields } = entry;
+    const newId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : "plan-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    if (await planWrite("plan_upsert", newId,
+      { ...fields, title: (fields.title || fields.song || "Idea") + " (copy)", status: "proposed" })) {
+      planRefresh(true);
+    }
+    return;
+  }
+  const archive = e.target.closest("[data-plan-archive]");
+  if (archive) {
+    const entry = entryOf(archive.dataset.planArchive);
+    if (!entry) return;
+    if (!confirm(`Archive "${entry.title || entry.song}"? It leaves the plan for both brothers.`)) return;
+    if (await planWrite("plan_archive", entry.id, null)) planRefresh(true);
+    return;
+  }
+  const comment = e.target.closest("[data-plan-comment]");
+  if (comment) { planNav.commenting = comment.dataset.planComment; paintPlanning();
+    document.getElementById("plan-comment-text")?.focus(); return; }
+  const commentSave = e.target.closest("[data-plan-comment-save]");
+  if (commentSave) {
+    const text = (document.getElementById("plan-comment-text")?.value || "").trim();
+    if (!text) return;
+    planNav.commenting = null;
+    if (await planWrite("plan_comment", commentSave.dataset.planCommentSave, { text })) planRefresh(true);
+    return;
+  }
+});
+document.addEventListener("submit", async (e) => {
+  const form = e.target.closest("[data-plan-form]");
+  if (!form || currentTab !== "plan") return;
+  e.preventDefault();
+  const fd = new FormData(form);
+  const song = String(fd.get("song") || "");
+  const songRow = ((planData && planData.songs) || []).find((s) => planNormTitle(s.title) === planNormTitle(song));
+  const fields = {
+    title: String(fd.get("title") || "").trim() || song || "Untitled idea",
+    song, album: songRow ? songRow.album || "" : "",
+    date: String(fd.get("date") || ""), time: String(fd.get("time") || ""),
+    format: String(fd.get("format") || "").trim(), why: String(fd.get("why") || "").trim(),
+    hook: String(fd.get("hook") || ""), kind: String(fd.get("kind") || "idea"),
+    notes: String(fd.get("notes") || "").trim(), level: "day",
+  };
+  if (!fields.date) { alert("Give it a date so it lands in the right week."); return; }
+  const id = form.dataset.planForm;
+  if (id === "new") {
+    const newId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : "plan-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    planNav.adding = false;
+    if (await planWrite("plan_upsert", newId, { ...fields, status: "proposed" })) planRefresh(true);
+  } else {
+    const entry = planData.entries.find((x) => x.id === id);
+    planNav.editing = null;
+    if (await planWrite("plan_upsert", id,
+      { ...fields, level: entry ? entry.level : "day",
+        status: entry && entry.status === "suggestion" ? "proposed" : (entry ? entry.status : "proposed"),
+        theme: entry ? entry.theme : "", goal: entry ? entry.goal : "" })) planRefresh(true);
+  }
+});
+
 
 // App Updates (reached from More, under Archived decisions): a plain
 // log of what changed in the app, newest first, so both brothers can
@@ -4963,7 +5680,7 @@ async function renderMore() {
     </div>
     <div class="alert-row" data-goto="plan">
       <span class="more-icon">🗓️</span>
-      <span class="more-row-text"><strong>Weekly Plan</strong><br><span class="muted">The week ahead, day by day</span></span>
+      <span class="more-row-text"><strong>Planning</strong><br><span class="muted">Quarters to days: plan it together</span></span>
       <span class="alert-arrow">›</span>
     </div>
     <div class="alert-row" data-goto="archived">
