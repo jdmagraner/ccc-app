@@ -4887,7 +4887,11 @@ function planSongOptions(selected) {
   return `<option value="">No song / free title</option>` + opts.join("");
 }
 function planEntryForm(entry) {
-  const e = entry || { title: "", song: "", album: "", date: planNav.day || todayISO(),
+  const defaultDate = planNav.day || (planNav.level === "week" ? planNav.weekStart : null) ||
+    (planNav.level === "month" ? planNav.month + "-01" : null) ||
+    (planNav.level === "quarter" ? (planNav.quarter === "2026-Q4" ? "2026-12-25" : "2027-01-01") : null) ||
+    todayISO();
+  const e = entry || { title: "", song: "", album: "", date: defaultDate,
     time: "7:30 AM", format: "", why: "", hook: "", notes: "", kind: "idea", level: "day" };
   const id = entry ? entry.id : "new";
   return `
