@@ -1036,7 +1036,8 @@ test("planning: merge, approvals, edit reset, archive, comments", "Dec 22, 2026 
   entries = P.planMergeEvents(seed, [
     { id: "a1", verb: "plan_approve", card_id: "e1", actor_id: david, body: null, created_at: "2026-12-22T01:00:00Z" },
   ]);
-  assert(P.planEntryState(entries[0], [david, matthew]) === "needs-brother", "one approval does not read as needing the other brother");
+  assert(P.planEntryState(entries[0], [david, matthew]) === "approved", "one brother approval is not enough (David Dec 22: either brother approves, like clips)");
+  assert(P.planProgress(entries, [david, matthew]).approved === 1, "progress does not count a one-brother approval as approved");
   entries = P.planMergeEvents(seed, [
     { id: "a1", verb: "plan_approve", card_id: "e1", actor_id: david, body: null, created_at: "2026-12-22T01:00:00Z" },
     { id: "a2", verb: "plan_approve", card_id: "e1", actor_id: matthew, body: null, created_at: "2026-12-22T02:00:00Z" },
@@ -1045,7 +1046,7 @@ test("planning: merge, approvals, edit reset, archive, comments", "Dec 22, 2026 
   ]);
   assert(entries[0].approvals[david] === true && !entries[0].approvals[matthew],
     "editing the date did not reset the other brother's approval while keeping the editor's");
-  assert(P.planEntryState(entries[0], [david, matthew]) === "needs-brother", "edited entry does not need re-approval");
+  assert(P.planEntryState(entries[0], [david, matthew]) === "approved", "edited entry lost the editor approval that keeps it approved");
   entries = P.planMergeEvents(seed, [
     { id: "a1", verb: "plan_comment", card_id: "e1", actor_id: matthew, created_at: "2026-12-22T01:00:00Z", body: JSON.stringify({ text: "Love it" }) },
     { id: "a2", verb: "plan_archive", card_id: "e1", actor_id: david, body: null, created_at: "2026-12-22T02:00:00Z" },
@@ -1060,6 +1061,7 @@ test("planning: merge, approvals, edit reset, archive, comments", "Dec 22, 2026 
   includes(app, "<strong>Planning</strong>", "More row does not say Planning");
   includes(app, "Quarters to days: plan it together", "Planning subtitle missing");
   includes(app, 'data-plan-accept', "accept-suggestion action missing");
+  assert(!app.includes("needs-brother") && !app.includes("Needs a brother"), "the removed Needs a brother state is back");
   includes(app, 'talkButton("plan"', "plan entries carry no Brother Talk button");
   const seedMatch = app.match(/const PLAN_SEED = (\[.*?\]);/);
   assert(seedMatch, "embedded plan seed missing");

@@ -4628,25 +4628,24 @@ function planMergeEvents(seedEntries, events) {
   }
   return order.map((id) => byId[id]);
 }
-// Where an entry stands, in plain words. Both brothers approved is
-// Approved; one approval still needs the other brother; a Muse
-// suggestion nobody touched stays a suggestion.
+// Where an entry stands, in plain words. One brother's approval is
+// enough (David, Dec 22, 2026, like clips): either David or Matthew
+// approving makes it Approved, and the checkmarks still show who.
+// A Muse suggestion nobody touched stays a suggestion.
 function planEntryState(entry, brotherIds) {
   if (!entry || entry.archived) return "archived";
   const ids = brotherIds || [];
   const approvedBy = ids.filter((id) => entry.approvals && entry.approvals[id]);
-  if (ids.length && approvedBy.length >= ids.length) return "approved";
-  if (approvedBy.length) return "needs-brother";
+  if (approvedBy.length) return "approved";
   if (entry.status === "suggestion") return "suggestion";
   return "proposed";
 }
 function planProgress(entries, brotherIds) {
   const live = (entries || []).filter((e) => e && !e.archived);
-  const out = { total: live.length, approved: 0, needsBrother: 0, suggestions: 0, proposed: 0 };
+  const out = { total: live.length, approved: 0, suggestions: 0, proposed: 0 };
   for (const e of live) {
     const s = planEntryState(e, brotherIds);
     if (s === "approved") out.approved++;
-    else if (s === "needs-brother") out.needsBrother++;
     else if (s === "suggestion") out.suggestions++;
     else out.proposed++;
   }
@@ -4817,11 +4816,11 @@ function startPlanLive() {
 function planProgressBar(p) {
   return `<div class="plan-progress" role="img" aria-label="${p.approved} of ${p.total} approved">
     <span style="width:${p.pct}%"></span></div>
-    <div class="plan-progress-label">${p.approved}/${p.total} approved by both brothers${p.needsBrother ? ` · ${p.needsBrother} needs the other brother` : ""}${p.suggestions ? ` · ${p.suggestions} Muse suggestions waiting` : ""}</div>`;
+    <div class="plan-progress-label">${p.approved}/${p.total} approved${p.suggestions ? ` · ${p.suggestions} Muse suggestions waiting` : ""}</div>`;
 }
 function planStatePill(entry) {
   const s = planEntryState(entry, planBrotherIds());
-  const label = { approved: "Approved", "needs-brother": "Needs a brother",
+  const label = { approved: "Approved",
     suggestion: "Suggested by Muse", proposed: "Proposed", archived: "Archived" }[s];
   return `<span class="pill plan-pill-${s}">${label}</span>`;
 }
@@ -4950,7 +4949,7 @@ function planFilterRow(entries) {
   const needs = entries.filter((e) => planEntryState(e, planBrotherIds()) !== "approved").length;
   return `<div class="row plan-filter-row">
     <button class="ghost small ${planNav.filter === "all" ? "plan-filter-on" : ""}" data-plan-filter="all" type="button">All (${entries.length})</button>
-    <button class="ghost small ${planNav.filter === "needs" ? "plan-filter-on" : ""}" data-plan-filter="needs" type="button">Needs a brother (${needs})</button>
+    <button class="ghost small ${planNav.filter === "needs" ? "plan-filter-on" : ""}" data-plan-filter="needs" type="button">Needs approval (${needs})</button>
     <button class="ghost small" data-plan-add="1" type="button">+ Add idea</button>
   </div>${planNav.adding ? `<div class="card plan-entry">${planEntryForm(null)}</div>` : ""}`;
 }
@@ -5103,7 +5102,7 @@ function paintPlanning() {
       <div class="card plan-coverage">
         <div class="plan-coverage-num">${coverage.covered.length}<span>/${coverage.total}</span></div>
         <div>unique published songs hold a January slot</div>
-        ${planProgressBar({ approved: coverage.covered.length, total: coverage.total, pct: coverage.pct, needsBrother: 0, suggestions: 0 })}
+        ${planProgressBar({ approved: coverage.covered.length, total: coverage.total, pct: coverage.pct, suggestions: 0 })}
         ${coverage.missing.length
           ? `<div class="plan-why"><strong>Still missing, buried first:</strong> ${coverage.missing.map(esc).join(", ")}</div>`
           : `<div class="plan-why"><strong>Full catalog covered.</strong> Every published song gets its January second look.</div>`}

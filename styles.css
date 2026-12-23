@@ -1555,7 +1555,6 @@ html[data-theme="light"] .plan-tone-teal { background: linear-gradient(135deg, r
   background: rgba(124,92,246,0.22); color: var(--text); font-size: 0.74rem; font-weight: 700; }
 .plan-state-row { margin-bottom: 8px; }
 .plan-pill-approved { background: #1c6b34; }
-.plan-pill-needs-brother { background: #b97a0e; }
 .plan-pill-suggestion { background: #6d4fc2; }
 .plan-pill-proposed { background: #2f6fd0; }
 .plan-pill-archived { background: var(--surface-muted); color: var(--muted); }
